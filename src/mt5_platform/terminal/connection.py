@@ -8,6 +8,7 @@ and inspects its current authenticated session.
 from __future__ import annotations
 
 import math
+import os
 from datetime import UTC, datetime
 from importlib import import_module
 from pathlib import Path
@@ -99,6 +100,7 @@ class OfficialMetaTrader5Adapter:
         *,
         expected_login: int | None = None,
         expected_server: str | None = None,
+        expected_broker: str | None = None,
         freshness_symbol: str | None = None,
         max_tick_age_seconds: float = 120.0,
         timeout_ms: int = 10_000,
@@ -133,19 +135,27 @@ class OfficialMetaTrader5Adapter:
                 raise MT5ConnectionError(
                     "mt5.api.terminal_info_unavailable", self._error(api)
                 )
-            connected = bool(getattr(terminal, "connected", False))
+            connected = bool(terminal.connected)
             raw_account = api.account_info()
             account = self._account(raw_account)
-            raw_version = api.version()
-            version = self._version(raw_version)
-            # A current account is not "verified" unless the caller supplied
-            # both expected identity dimensions. Missing expectations fail closed.
+            version = self._version(api.version())
+            observed_path, path_matches, build_matches = self._terminal_identity(
+                terminal, path, version
+            )
+            terminal_broker_matches = bool(
+                expected_broker
+                and terminal.company.strip().casefold() == expected_broker.strip().casefold()
+            )
+            # Missing broker, server, or login expectations fail closed.
             matches = bool(
                 account is not None
                 and expected_login is not None
                 and expected_server is not None
+                and expected_broker is not None
                 and account.login == expected_login
                 and account.server.casefold() == expected_server.casefold()
+                and account.company is not None
+                and account.company.casefold() == expected_broker.casefold()
             )
             freshness, tick_time = self._freshness(
                 api, freshness_symbol, max_tick_age_seconds
@@ -162,6 +172,12 @@ class OfficialMetaTrader5Adapter:
                 data_freshness=freshness,
                 tick_time_utc=tick_time,
                 last_error=self._error(api),
+                expected_broker=expected_broker,
+                observed_terminal_path=observed_path,
+                terminal_path_matches=path_matches,
+                terminal_build_matches=build_matches,
+                terminal_broker_matches=terminal_broker_matches,
+                terminal_responsive=True,
             )
         except MT5ConnectionError:
             self.shutdown()
@@ -178,6 +194,7 @@ class OfficialMetaTrader5Adapter:
         *,
         expected_login: int,
         expected_server: str,
+        expected_broker: str,
         freshness_symbol: str | None = None,
         max_tick_age_seconds: float = 120.0,
     ) -> ConnectionSnapshot:
@@ -199,13 +216,21 @@ class OfficialMetaTrader5Adapter:
                 raise MT5ConnectionError(
                     "mt5.api.terminal_info_unavailable", self._error(api)
                 )
-            connected = bool(getattr(terminal, "connected", False))
+            connected = bool(terminal.connected)
             account = self._account(api.account_info())
             version = self._version(api.version())
+            observed_path, path_matches, build_matches = self._terminal_identity(
+                terminal, path, version
+            )
+            terminal_broker_matches = (
+                terminal.company.strip().casefold() == expected_broker.strip().casefold()
+            )
             matches = bool(
                 account is not None
                 and account.login == expected_login
                 and account.server.casefold() == expected_server.casefold()
+                and account.company is not None
+                and account.company.casefold() == expected_broker.casefold()
             )
             freshness, tick_time = self._freshness(
                 api, freshness_symbol, max_tick_age_seconds
@@ -222,6 +247,12 @@ class OfficialMetaTrader5Adapter:
                 data_freshness=freshness,
                 tick_time_utc=tick_time,
                 last_error=self._error(api),
+                expected_broker=expected_broker,
+                observed_terminal_path=observed_path,
+                terminal_path_matches=path_matches,
+                terminal_build_matches=build_matches,
+                terminal_broker_matches=terminal_broker_matches,
+                terminal_responsive=True,
             )
         except MT5ConnectionError:
             raise
@@ -229,6 +260,33 @@ class OfficialMetaTrader5Adapter:
             raise MT5ConnectionError(
                 "mt5.api.snapshot_failed", self._error(api)
             ) from error
+
+    @staticmethod
+    def _terminal_identity(
+        terminal: _TerminalInfo,
+        requested_path: Path,
+        version: TerminalVersion | None,
+    ) -> tuple[Path | None, bool, bool]:
+        raw_path = _optional_text(terminal.path)
+        observed_path = Path(raw_path).expanduser().resolve() if raw_path else None
+        if observed_path is None:
+            path_matches = False
+        else:
+            observed_directory = (
+                observed_path.parent
+                if observed_path.name.casefold() == "terminal64.exe"
+                else observed_path
+            )
+            path_matches = os.path.normcase(str(observed_directory)) == os.path.normcase(
+                str(requested_path.parent)
+            )
+        observed_build = _optional_int(terminal.build)
+        build_matches = (
+            version is not None
+            and observed_build is not None
+            and observed_build == version.build
+        )
+        return observed_path, path_matches, build_matches
 
     @staticmethod
     def _account(raw: _AccountInfo | None) -> AccountIdentity | None:
