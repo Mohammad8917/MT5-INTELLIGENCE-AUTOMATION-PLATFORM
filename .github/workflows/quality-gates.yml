@@ -168,6 +168,21 @@ jobs:
       - name: Verify hooks made no source changes
         if: matrix.python-version == '3.13'
         run: git diff --exit-code
+      - name: Export runtime SBOM
+        if: matrix.python-version == '3.13'
+        run: uv export --frozen --no-default-groups --extra mt5 --format cyclonedx1.5 --output-file sbom-runtime.cdx.json
+      - name: Export full development SBOM
+        if: matrix.python-version == '3.13'
+        run: uv export --frozen --all-groups --all-extras --format cyclonedx1.5 --output-file sbom-development.cdx.json
+      - name: Upload SBOM artifacts
+        if: matrix.python-version == '3.13'
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: sbom-python-${{ matrix.python-version }}
+          path: |
+            sbom-runtime.cdx.json
+            sbom-development.cdx.json
+          if-no-files-found: error
       - name: Build wheel
         if: matrix.python-version == '3.13'
         run: uv build
