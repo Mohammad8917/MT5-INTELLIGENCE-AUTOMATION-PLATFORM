@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import logging
-from math import isfinite
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from math import isfinite
 
 from .contracts import ConnectionSnapshot, ConnectionState, WindowState
 from .recovery import RecoveryFailed
