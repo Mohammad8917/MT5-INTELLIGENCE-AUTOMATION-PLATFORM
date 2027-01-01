@@ -1,5 +1,9 @@
 """Running-process lookup and graceful terminal close (ctypes; works under Wine)."""
 
+# Modified from PhaCod/ZoneTradingApp-OSS at commit
+# 59d441aaa0df8fa883f240ef303c59a11f11f935 (Apache-2.0).
+# See docs/THIRD_PARTY-CODE-ADOPTION.md for provenance and adaptation details.
+
 from __future__ import annotations
 
 import ctypes

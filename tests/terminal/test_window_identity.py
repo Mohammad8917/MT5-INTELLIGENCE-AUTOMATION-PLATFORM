@@ -1,5 +1,9 @@
 """Adapted upstream tests for exact MT5 window identity and PID safety."""
 
+# Modified from PhaCod/ZoneTradingApp-OSS at commit
+# 59d441aaa0df8fa883f240ef303c59a11f11f935 (Apache-2.0).
+# See docs/THIRD_PARTY-CODE-ADOPTION.md for provenance and adaptation details.
+
 import os
 import unittest
 from unittest.mock import Mock, patch
