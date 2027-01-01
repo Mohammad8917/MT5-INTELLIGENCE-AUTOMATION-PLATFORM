@@ -67,6 +67,8 @@ def _main_windows(
 
 
 def inspect_window(hwnd: int, pid: int, *, timeout_ms: int = 1500) -> WindowObservation:
+    if timeout_ms <= 0:
+        raise ValueError("timeout_ms must be positive")
     api = _user32()
     if not api.IsWindow(hwnd):
         alive = _process_alive(pid)
