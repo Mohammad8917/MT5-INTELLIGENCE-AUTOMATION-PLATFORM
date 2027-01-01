@@ -40,16 +40,7 @@ jobs:
           version-file: pyproject.toml
           enable-cache: true
       - name: Resolve or verify lockfile
-        shell: pwsh
-        run: |
-          if ($env:GITHUB_EVENT_NAME -eq "pull_request" -or $env:GITHUB_REF_NAME -ne "feature/mt5-terminal-lifecycle-connection-20270101") {
-            if (-not (Test-Path uv.lock)) {
-              throw "uv.lock is required for verification"
-            }
-            uv lock --check
-          } else {
-            uv lock
-          }
+        run: uv lock --check
       - name: Upload resolved lockfile
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
@@ -58,132 +49,9 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  persist-lock:
-    name: Persist dependency lock
-    if: >-
-      github.event_name != 'pull_request' &&
-      github.ref_name == 'feature/mt5-terminal-lifecycle-connection-20270101'
-    needs: resolve
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Check out source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Download resolved lockfile
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
-        with:
-          name: resolved-uv-lock
-          path: .
-      - name: Commit lockfile only when content changed
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
-        with:
-          script: |
-            const fs = require('fs');
-            const { owner, repo } = context.repo;
-            const branch = context.ref.replace('refs/heads/', '');
-            if (!branch || branch === context.ref) {
-              core.setFailed('A branch ref is required to persist uv.lock');
-              return;
-            }
-            const content = fs.readFileSync('uv.lock', 'utf8');
-            let sha;
-            try {
-              const current = await github.rest.repos.getContent({
-                owner, repo, path: 'uv.lock', ref: branch
-              });
-              sha = current.data.sha;
-              const currentContent = Buffer.from(current.data.content, 'base64').toString('utf8');
-              if (currentContent === content) {
-                core.info('uv.lock is unchanged; no commit required');
-                return;
-              }
-            } catch (error) {
-              if (error.status !== 404) throw error;
-            }
-            await github.rest.repos.createOrUpdateFileContents({
-              owner,
-              repo,
-              path: 'uv.lock',
-              branch,
-              message: 'build: update reproducible uv dependency lock',
-              content: Buffer.from(content, 'utf8').toString('base64'),
-              ...(sha ? { sha } : {})
-            });
-
-  format:
-    name: Apply and verify Ruff formatting
-    needs: [resolve, persist-lock]
-    if: >-
-      always() &&
-      needs.resolve.result == 'success' &&
-      (needs.persist-lock.result == 'success' || needs.persist-lock.result == 'skipped')
-    runs-on: windows-latest
-    permissions:
-      contents: write
-    outputs:
-      commit_sha: ${{ steps.commit.outputs.commit_sha }}
-    steps:
-      - name: Check out branch to format
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event_name == 'pull_request' && github.sha || github.ref_name }}
-      - name: Download resolved lockfile
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
-        with:
-          name: resolved-uv-lock
-          path: .
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
-          architecture: x64
-      - name: Set up uv
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
-        with:
-          version-file: pyproject.toml
-          enable-cache: true
-      - name: Install locked formatter
-        run: uv sync --frozen --no-default-groups --group quality
-      - name: Apply Ruff formatting on branch pushes
-        if: github.event_name != 'pull_request' && github.ref_name == 'feature/mt5-terminal-lifecycle-connection-20270101'
-        run: uv run --frozen ruff format src tests
-      - name: Verify Ruff formatting
-        run: uv run --frozen ruff format --check src tests
-      - name: Publish formatted revision
-        id: commit
-        shell: pwsh
-        run: |
-          if ($env:GITHUB_EVENT_NAME -eq "pull_request" -or $env:GITHUB_REF_NAME -ne "feature/mt5-terminal-lifecycle-connection-20270101") {
-            "commit_sha=$env:GITHUB_SHA" >> $env:GITHUB_OUTPUT
-            exit 0
-          }
-          $branch = $env:GITHUB_REF_NAME
-          if ([string]::IsNullOrWhiteSpace($branch)) {
-            throw "A branch name is required to persist formatting changes"
-          }
-          git diff --quiet -- src tests
-          if ($LASTEXITCODE -eq 0) {
-            $sha = git rev-parse HEAD
-            "commit_sha=$sha" >> $env:GITHUB_OUTPUT
-            exit 0
-          }
-          if ($LASTEXITCODE -ne 1) {
-            throw "Unable to inspect formatter changes"
-          }
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add src tests
-          git commit -m "style: apply Ruff formatting"
-          git push origin "HEAD:refs/heads/$branch"
-          $sha = git rev-parse HEAD
-          "commit_sha=$sha" >> $env:GITHUB_OUTPUT
-
   quality:
     name: Windows / Python ${{ matrix.python-version }}
-    needs: [resolve, persist-lock, format]
+    needs: resolve
     if: >-
       always() &&
       needs.resolve.result == 'success' &&

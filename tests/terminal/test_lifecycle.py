@@ -216,7 +216,7 @@ class LifecycleTests(unittest.TestCase):
             executable = self._executable(directory)
             launcher = TerminalLauncher(Path(directory) / "locks")
             with self.assertRaises(TypeError):
-                getattr(launcher, "launch")(executable, arguments=("/login:123456",))
+                launcher.launch(executable, arguments=("/login:123456",))
 
     def test_launch_lock_releases_and_can_be_reacquired(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
