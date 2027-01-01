@@ -131,11 +131,11 @@ class WindowStateTests(unittest.TestCase):
         ):
             from mt5_platform.terminal.window_state import inspect_terminal
 
-            inspect_terminal(Path("/MT5/terminal64.exe"))
+            inspect_terminal(Path.cwd() / "MT5" / "terminal64.exe")
         self.assertEqual(caught.exception.key, "mt5.window.unsupported")
 
     def test_activate_and_maximize_requires_one_exact_main_window(self) -> None:
-        path = Path("/MT5/terminal64.exe")
+        path = Path.cwd() / "MT5" / "terminal64.exe"
         with (
             patch("mt5_platform.terminal.window_state._user32", return_value=Mock()),
             patch("mt5_platform.terminal.window_state._main_windows", return_value=[]),
@@ -155,7 +155,7 @@ class WindowStateTests(unittest.TestCase):
         self.assertEqual(caught.exception.key, "mt5.window.ambiguous")
 
     def test_activate_and_maximize_rejects_unresponsive_or_unverified_window(self) -> None:
-        path = Path("/MT5/terminal64.exe")
+        path = Path.cwd() / "MT5" / "terminal64.exe"
         for state, key in (
             (WindowState.NOT_RESPONDING, "mt5.window.not_responding"),
             (WindowState.PROCESS_EXITED, "mt5.window.process_exited"),
@@ -192,7 +192,7 @@ class WindowStateTests(unittest.TestCase):
             ),
         ):
             result = activate_and_maximize(
-                Path("/MT5/terminal64.exe"),
+                Path.cwd() / "MT5" / "terminal64.exe",
                 monotonic=iter((0.0, 0.1)).__next__,
                 sleep=lambda _delay: None,
             )
@@ -204,7 +204,7 @@ class WindowStateTests(unittest.TestCase):
         api.SetForegroundWindow.assert_called_once_with(1)
 
     def test_activate_and_maximize_reports_maximize_and_activation_failures_separately(self) -> None:
-        path = Path("/MT5/terminal64.exe")
+        path = Path.cwd() / "MT5" / "terminal64.exe"
         for final, key in (
             (
                 WindowObservation(1, 2, WindowState.VISIBLE, False, True),
@@ -237,7 +237,7 @@ class WindowStateTests(unittest.TestCase):
 
     def test_activate_and_maximize_rejects_non_positive_timeout(self) -> None:
         with self.assertRaises(ValueError):
-            activate_and_maximize(Path("/MT5/terminal64.exe"), timeout_seconds=0)
+            activate_and_maximize(Path.cwd() / "MT5" / "terminal64.exe", timeout_seconds=0)
 
     def test_process_alive_returns_unknown_when_open_process_is_denied(self) -> None:
         api = Mock()
@@ -348,7 +348,7 @@ class WindowStateTests(unittest.TestCase):
             self.assertEqual(len(result.windows), 1)
 
     def test_terminal_observation_crash_property_is_tristate(self) -> None:
-        path = Path("/MT5/terminal64.exe")
+        path = Path.cwd() / "MT5" / "terminal64.exe"
         self.assertTrue(TerminalObservation(path, (), (), False).crashed_or_exited)
         self.assertFalse(TerminalObservation(path, (1,), (), True).crashed_or_exited)
         self.assertFalse(TerminalObservation(path, (), (), None).crashed_or_exited)
