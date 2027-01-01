@@ -28,6 +28,7 @@ class ConnectionStateMachine:
                 ConnectionState.RECOVERING,
                 ConnectionState.TERMINAL_READY,
                 ConnectionState.BROKER_CONNECTED,
+                ConnectionState.DEGRADED,
                 ConnectionState.FAILED,
                 ConnectionState.STOPPED,
             }
@@ -155,6 +156,10 @@ class ConnectionStateMachine:
     def mark_disconnected(self, reason: str) -> None:
         with self._lock:
             self._transition(ConnectionState.DISCONNECTED, reason)
+
+    def mark_degraded(self, reason: str) -> None:
+        with self._lock:
+            self._transition(ConnectionState.DEGRADED, reason)
 
     def fail(self, reason: str) -> None:
         with self._lock:

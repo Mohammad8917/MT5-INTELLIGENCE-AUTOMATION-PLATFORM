@@ -373,6 +373,7 @@ class TerminalRuntime:
             on_identity_change=self.on_identity_change,
             on_error=self.on_error,
             recovery_callback=self.recover_connection,
+            preflight=self.inspect_status,
         )
         monitor.start()
         self._monitor = monitor

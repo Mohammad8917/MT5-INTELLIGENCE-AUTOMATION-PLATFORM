@@ -8,9 +8,18 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from .contracts import ConnectionSnapshot, ConnectionState
+from .contracts import ConnectionSnapshot, ConnectionState, WindowState
 from .recovery import RecoveryFailed
 from .supervisor import ConnectionSupervisor, TransientConnectionError
+from .window_state import TerminalObservation
+
+class TerminalProcessExitedError(RuntimeError):
+    """The selected MT5 process is no longer the process that was launched."""
+
+
+class TerminalWindowUnresponsiveError(RuntimeError):
+    """The selected MT5 window stopped responding to bounded Win32 probes."""
+
 
 logger = logging.getLogger("mt5_platform.terminal.monitor")
 
@@ -38,6 +47,7 @@ class ConnectionMonitor:
         on_identity_change: Callable[[AccountIdentityChange], None] | None = None,
         on_error: Callable[[Exception], None] | None = None,
         recovery_callback: Callable[[], ConnectionSnapshot] | None = None,
+        preflight: Callable[[], TerminalObservation] | None = None,
     ) -> None:
         if interval_seconds <= 0:
             raise ValueError("interval_seconds must be positive")
@@ -49,6 +59,7 @@ class ConnectionMonitor:
         self.on_identity_change = on_identity_change
         self.on_error = on_error
         self.recovery_callback = recovery_callback or supervisor.recover
+        self.preflight = preflight
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
         self._last_state = supervisor.state_machine.state
@@ -92,6 +103,29 @@ class ConnectionMonitor:
             self._report_error(error)
 
     def poll_once(self) -> ConnectionSnapshot:
+        if self.preflight is not None:
+            status = self.preflight()
+            if status.process_running is False:
+                self.supervisor.state_machine.mark_disconnected(
+                    "terminal_process_identity_lost"
+                )
+                self._notify_state_change()
+                if not self.auto_recover:
+                    raise TerminalProcessExitedError("mt5.monitor.process_exited")
+                snapshot = self.recovery_callback()
+                self._emit_snapshot(snapshot)
+                return snapshot
+            if any(
+                window.state is WindowState.NOT_RESPONDING
+                for window in status.windows
+            ):
+                error = TerminalWindowUnresponsiveError(
+                    "mt5.monitor.window_not_responding"
+                )
+                self.supervisor.state_machine.mark_degraded(str(error))
+                self._notify_state_change()
+                self._report_error(error)
+                raise error
         try:
             snapshot = self.supervisor.refresh()
         except TransientConnectionError as error:
