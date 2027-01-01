@@ -120,7 +120,7 @@ uv export --preview-features sbom-export --frozen --no-default-groups --extra mt
 uv build
 ```
 
-Mutation testing uses the pinned Mutmut 3.10.0 release in the Windows CI job on branch pushes, pull requests, scheduled runs, and manual dispatches. Every generated mutant must be `killed` (100% mutation score); survived, no-test, skipped, timed-out, or unclassified mutants fail the gate. Superseded branch runs are cancelled so an obsolete long-running mutation job cannot block the latest commit. Mutmut uses Windows `spawn` process isolation:
+Mutation testing uses the pinned Mutmut 3.10.0 release in the Windows CI job on branch pushes, pull requests, scheduled runs, and manual dispatches. Every generated mutant must be `killed` (100% mutation score); survived, no-test, skipped, timed-out, or unclassified mutants fail the gate. The workflow now uses a dedicated concurrency group with cancellation enabled for superseded branch runs. A legacy run created under the previous policy remains stuck; the current run under the new group must complete before mutation acceptance can be assessed. Mutmut uses Windows `spawn` process isolation:
 
 ```bash
 uv sync --no-default-groups --group test --group mutation
