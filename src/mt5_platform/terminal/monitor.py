@@ -124,7 +124,6 @@ class ConnectionMonitor:
                 )
                 self.supervisor.state_machine.mark_degraded(str(error))
                 self._notify_state_change()
-                self._report_error(error)
                 raise error
         try:
             snapshot = self.supervisor.refresh()
