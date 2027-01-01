@@ -22,3 +22,9 @@ build/
 *.egg-info/
 .pytest_cache/
 .pre-commit-cache/
+
+# Local terminal identity and runtime artifacts
+/config/terminal.toml
+/data/
+*.sqlite3
+*.db
