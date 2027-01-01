@@ -37,7 +37,7 @@ class LifecycleTransition:
 
 
 class TerminalLifecycleStateMachine:
-    _ALLOWED: ClassVar[dict[TerminalLifecycleState, frozenset[TerminalLifecycleState]] = {
+    _ALLOWED: ClassVar[dict[TerminalLifecycleState, frozenset[TerminalLifecycleState]]] = {
         TerminalLifecycleState.DISCOVERED: frozenset(
             {TerminalLifecycleState.SELECTED, TerminalLifecycleState.FAILED,
              TerminalLifecycleState.STOPPED}
