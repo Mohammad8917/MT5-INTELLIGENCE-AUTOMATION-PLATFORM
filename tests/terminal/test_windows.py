@@ -217,6 +217,18 @@ class TerminalWindowTests(unittest.TestCase):
             controller.stop()
         apply.assert_called_once_with(True)
 
+    def test_stopping_restores_hidden_windows_before_monitor_timeout(self) -> None:
+        controller = windows.TerminalWindows("C:/Broker/terminal64.exe", True)
+        controller._hidden_windows.add((101, 10))
+        thread = Mock()
+        thread.is_alive.return_value = True
+        controller._thread = thread
+        with patch.object(controller, "_apply") as apply:
+            with self.assertRaises(TimeoutError):
+                controller.stop()
+        apply.assert_called_once_with(True)
+        self.assertIs(controller._thread, thread)
+
 
 if __name__ == "__main__":
     unittest.main()
