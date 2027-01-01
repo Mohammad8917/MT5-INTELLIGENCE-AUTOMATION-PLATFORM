@@ -12,8 +12,8 @@ import logging
 import os
 import threading
 import weakref
-from typing import TYPE_CHECKING
 from contextlib import contextmanager
+from typing import TYPE_CHECKING
 from ctypes import wintypes
 from pathlib import Path
 
