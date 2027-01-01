@@ -22,7 +22,7 @@
 - Adapted upstream tests:
   - `core/desktop/tests/test_window_identity.py` (upstream blob `62f0f374afdf491bc6e9cdca5346223fc3bb5a52`) → `tests/terminal/test_window_identity.py`; 12 of 13 upstream test cases were retained or adapted. The target deliberately reverses the upstream account-title/path-override behavior: account/server text cannot override a conflicting executable path or launched PID, as required by Notebook §9.2.5. The one AlgoTrading integration test was excluded because trading controls are outside this read-only subsystem.
   - `core/desktop/tests/test_terminal_windows.py` (upstream blob `74c926cb95e2826922942269cb0b853127fec6c6`) → `tests/terminal/test_windows.py`; ten controller/identity tests were adapted. The remaining upstream cases depend on ZoneTrading-specific UI, worker, service and configuration layers absent from this target. The native Tk/Win32 smoke test is not counted as ported; native Windows behavior remains an explicit integration-evidence requirement.
-- Validation status: code and selected upstream tests copied/adapted and import paths redirected. Target-side tests, static checks, Windows runtime checks and live MT5/broker checks have NOT yet been run. This is an adoption stage, not a completed or accepted terminal subsystem.
+- Validation status: upstream code and selected tests are copied/adapted with provenance recorded. Target-side Windows unit tests have run (156 passed on Python 3.13, 3.14 and 3.15 in run `53202547339`; that run was later cancelled while Python 3.16 was still pending). A later run for the current commit is in progress. Static/security/build gates have partial successful evidence, but the exact-current-commit rerun is pending. Live MT5/broker acceptance remains outstanding.
 
 ## Scope status against the 15 requested requirements
 
@@ -105,16 +105,18 @@ Implementation branch: `feature/mt5-terminal-lifecycle-connection-20270101`.
 | 11 | Read account information | Read-only account identity and non-secret account metadata | Code added; live account proof pending |
 | 12 | Detect account/environment changes | Non-disruptive periodic snapshot monitor compares exact expected login/server and emits state changes | Code and tests added; live account-switch proof pending |
 | 13 | Connection state machine | Explicit disconnected/ready/verified/degraded/recovering/failed states | Code and tests added; matrix execution reported below |
-| 14 | Connection recovery | Monitor can reconnect through its default supervisor callback; Runtime can separately relaunch a missing terminal. The two paths are not wired together by default. | Partial; automatic monitor-triggered crash relaunch is not implemented or tested. |
+| 14 | Connection recovery | `TerminalRuntime` wires `ConnectionMonitor` to `recover_connection`, which performs launch/process revalidation, API reconnect and exact-window reactivation. Fake-API and process-preflight tests cover the path; live MT5 crash/reconnect remains unverified. | Implemented / UNIT-TESTED; live acceptance pending. |
 | 15 | Exact successful-connection criteria | Terminal connected + account present + exact expected login/server match; tick freshness remains a separate dimension | Code added; live broker proof pending |
 
 ### Validation status — do not interpret as acceptance
 
-- 33 new unit-test methods were added (45 total tests including the existing window-identity suite).
-- GitHub Actions run `53166042074` on the current code commit: Windows/Python 3.13, 3.14 and 3.15 compile and unit-test steps passed. Python 3.16 was still in interpreter setup when this status was recorded; its result remains pending.
-- These CI tests use a fake MetaTrader5 API for connection-contract tests. They do not prove the official MetaTrader5 binary works on Python 3.15/3.16, and they do not constitute live broker validation.
-- Actual MT5 process launch, cross-process concurrency under competing application processes, real window responsiveness, broker authentication, account-switch detection on a live account and live reconnect remain unverified.
-- No lint, static type check, mutation test or 100% line/branch coverage run has been performed in this stage.
+- The latest completed unit-test evidence before the current rerun is GitHub Actions run `53202547339`: 156 tests passed on Windows/Python 3.13, 3.14 and 3.15. The run was cancelled during Python 3.16 setup after later commits; it does not establish a Python 3.16 result. Current-head run `53203019949` is in progress.
+- A spawned independent-process lock-contention and forced-owner-termination test is included and passed in the three completed Python jobs. This proves the OS-backed lock behavior in CI, not coordination between two live MT5 applications.
+- Quality run `53201981609` on an earlier commit proved Bandit, pip-audit, strict mypy, import-linter, SBOM export, distribution build and third-party license/NOTICE packaging. Ruff lint/format failed on two overlong test lines, and pre-commit failed on the same Ruff findings. Those lines were fixed in a later commit; exact-current-commit revalidation is pending.
+- The same quality run executed 151 tests and measured 85.16% line/branch coverage. The 100% threshold remains enabled; the coverage gate therefore failed and is not accepted.
+- Mutation testing is separated into its own Windows workflow. The current policy now requires 100% killed mutants; no run under that final policy has completed yet.
+- Gitleaks was changed from its commercially licensed GitHub Action to the MIT-licensed CLI v8.30.1, downloaded with SHA-256 verification. The current workflow rerun is pending.
+- These CI tests use a fake MetaTrader5 API for connection-contract tests. They do not prove official MetaTrader5 package compatibility on Python 3.15/3.16, nor live broker authentication, real account-switch detection, terminal crash recovery or live reconnect.
 - Accordingly, this stage is **implementation in progress**, not accepted completion. No item above is marked fully verified.
 
 
