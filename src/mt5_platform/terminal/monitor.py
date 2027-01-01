@@ -41,6 +41,14 @@ class ConnectionMonitor:
         if self.on_snapshot is not None:
             self.on_snapshot(snapshot)
         self._notify_state_change()
+        if (
+            self.auto_recover
+            and self.supervisor.state_machine.state == ConnectionState.DISCONNECTED
+        ):
+            snapshot = self.supervisor.recover()
+            if self.on_snapshot is not None:
+                self.on_snapshot(snapshot)
+            self._notify_state_change()
         return snapshot
 
     def start(self) -> None:
@@ -69,16 +77,7 @@ class ConnectionMonitor:
     def _run(self) -> None:
         while not self._stop_event.is_set():
             try:
-                snapshot = self.poll_once()
-                if (
-                    self.auto_recover
-                    and self.supervisor.state_machine.state
-                    == ConnectionState.DISCONNECTED
-                ):
-                    recovered = self.supervisor.recover()
-                    if self.on_snapshot is not None:
-                        self.on_snapshot(recovered)
-                    self._notify_state_change()
+                self.poll_once()
             except RecoveryFailed as error:
                 self._report_error(error)
                 self._notify_state_change()
