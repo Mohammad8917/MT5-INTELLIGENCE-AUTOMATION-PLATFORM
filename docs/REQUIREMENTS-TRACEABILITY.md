@@ -25,11 +25,11 @@ A green unit-test or static-analysis job is not equivalent to live terminal/brok
 | FR-05 | Select the correct MT5 instance | `select_installation()` supports explicit path or configured ID and rejects missing/ambiguous selection. Window identity also checks PID and account-title evidence. | IMPLEMENTED / UNIT-TESTED |
 | FR-06 | Launch a closed terminal | `terminal/launcher.py` starts the selected executable, uses a launch lock, and verifies the launched PID/process stamp. | BLOCKED ON LIVE EVIDENCE |
 | FR-07 | Activate and maximize the terminal window | `terminal/window_state.py`, `terminal/windows.py`: HWND ownership, responsiveness probe, visibility, maximize and foreground verification. | IMPLEMENTED / UNIT-TESTED |
-| FR-08 | Detect minimized, hidden, not-responding and exited states | `WindowState`, `inspect_window()`, `inspect_terminal_status()`; unknown states are not treated as success. | IMPLEMENTED / UNIT-TESTED |
+| FR-08 | Detect minimized, hidden, not-responding, exited and unexpected-crash states | `WindowState`, `inspect_window()`, `inspect_terminal_status()`; known process exit is detected and unknown states are not treated as success, but normal exit is not yet distinguished from crash/unexpected termination. | PARTIAL |
 | FR-09 | Prevent unintended multiple instances | `terminal/single_instance.py` launch lock and duplicate-process rejection in `launcher.py`. Cross-process contention on a real Windows host remains unverified. | PARTIAL |
 | FR-10 | Identify broker and server | Official API terminal company and account server/company are compared to configured expected identity. | BLOCKED ON LIVE EVIDENCE |
 | FR-11 | Identify account and observable account information | `AccountIdentity` contains login, server, company, name, currency, trade mode, leverage, balances, equity, margin and trading flags. | BLOCKED ON LIVE EVIDENCE |
-| FR-12 | Detect account/environment changes | `ConnectionMonitor` emits `AccountIdentityChange` events and degrades on mismatch. Fake-API regression test exists. | IMPLEMENTED / UNIT-TESTED |
+| FR-12 | Detect account, broker, server, profile and terminal-instance changes | `ConnectionMonitor` compares login, server and company/broker identity and degrades on account mismatch. It does not yet detect the active MT5 profile, identify the source of each change event, persist an audit event, or explicitly record session invalidation. | PARTIAL |
 | FR-13 | Define connection state machine | `ConnectionStateMachine` has validated transitions, UTC history and explicit connected/degraded/recovering/failed/stopped states. | IMPLEMENTED / UNIT-TESTED |
 | FR-14 | Recover from disconnect/crash | Bounded retry in `ConnectionSupervisor`; runtime monitor preflight detects confirmed process exit and calls `TerminalRuntime.recover()`. Real process-crash/restart and broker reconnect still need live execution. | BLOCKED ON LIVE EVIDENCE |
 | FR-15 | Define exact successful connection conditions | `TerminalRuntimeResult.connected` requires process creation-stamp match, terminal path/build/broker identity, expected account identity, broker connection, fresh tick, and matching responsive/visible/maximized/foreground window. | BLOCKED ON LIVE EVIDENCE |
@@ -69,7 +69,7 @@ A green unit-test or static-analysis job is not equivalent to live terminal/brok
 | Area | Current evidence | Status |
 |---|---|---|
 | Requirements traceability | This register links functional requirements to source files and test evidence. | PARTIAL |
-| Security / supply chain | Third-party provenance and Apache-2.0 notices are retained; Bandit and pip-audit are configured. SBOM and secret scan evidence are missing. | PARTIAL |
+| Security / supply chain | Third-party provenance and Apache-2.0 notices are retained; Bandit, pip-audit, Gitleaks and runtime/development SBOM generation are configured. Exact-acceptance-commit evidence and review of the generated license inventory remain pending. | PARTIAL |
 | Data/time correctness | API timestamps are converted to UTC; naive/non-UTC timestamps and materially future ticks are rejected. Broker/server clock behavior still needs live evidence. | PARTIAL |
 | Resilience | Bounded retry, explicit state transitions, process preflight and runtime recovery callback exist. Live crash recovery is not proven. | PARTIAL |
 | Observability | State transition history, identity-change events, logging and callbacks exist. Metrics, structured event export and long-run telemetry are not complete. | PARTIAL |
