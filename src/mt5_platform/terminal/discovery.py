@@ -25,15 +25,12 @@ from typing import Any
 from .models import TERMINAL_EXE, TerminalInstance
 from .processes import normalize, pids_under
 
-UNINSTALL_KEYS = (
-    r"Software\Microsoft\Windows\CurrentVersion\Uninstall",
-    r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
-)
+UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
 DATA_HASH = re.compile(r"^[0-9A-Fa-f]{32}$")
 PORTABLE_DIR = "mt5"
 
 
-@dataclass
+@dataclass(slots=True)
 class DataFolder:
     path: Path
     origin: str | None
@@ -48,7 +45,7 @@ class DataFolder:
         ]
 
 
-@dataclass
+@dataclass(slots=True)
 class Installation:
     name: str
     install_dir: Path | None
@@ -103,10 +100,13 @@ def read_uninstall_entries() -> list[dict[str, Any]]:
         (winreg.HKEY_LOCAL_MACHINE, "HKLM"),
         (winreg.HKEY_CURRENT_USER, "HKCU"),
     ):
-        for path in UNINSTALL_KEYS:
+        for view_name, view_flag in (
+            ("64", winreg.KEY_WOW64_64KEY),
+            ("32", winreg.KEY_WOW64_32KEY),
+        ):
             try:
                 root = winreg.OpenKey(
-                    hive, path, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY
+                    hive, UNINSTALL_KEY, 0, winreg.KEY_READ | view_flag
                 )
             except OSError:
                 continue
@@ -120,9 +120,11 @@ def read_uninstall_entries() -> list[dict[str, Any]]:
                     index += 1
                     try:
                         with winreg.OpenKey(
-                            root, sub, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY
+                            root, sub, 0, winreg.KEY_READ | view_flag
                         ) as key:
-                            values = {"_key": f"{hive_name}\\{path}\\{sub}"}
+                            values = {
+                                "_key": f"{hive_name}\\{UNINSTALL_KEY}\\{sub}\\view-{view_name}"
+                            }
                             for name in (
                                 "DisplayName",
                                 "InstallLocation",
