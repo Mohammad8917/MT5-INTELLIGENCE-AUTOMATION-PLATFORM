@@ -2,6 +2,9 @@
 
 # Modified from PhaCod/ZoneTradingApp-OSS at commit
 # 59d441aaa0df8fa883f240ef303c59a11f11f935 (Apache-2.0).
+# Upstream blob: 62f0f374afdf491bc6e9cdca5346223fc3bb5a52.
+# The account-title path-override test is deliberately inverted to enforce the
+# target requirement that account/server evidence cannot override executable identity.
 # See docs/THIRD_PARTY-CODE-ADOPTION.md for provenance and adaptation details.
 
 import os
