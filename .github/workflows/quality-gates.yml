@@ -23,7 +23,7 @@ jobs:
     name: Resolve locked dependencies
     runs-on: windows-latest
     permissions:
-      contents: read
+      contents: write
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,6 +47,37 @@ jobs:
           } else {
             uv lock
           }
+      - name: Commit generated lockfile when needed
+        if: github.event_name != 'pull_request'
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
+        with:
+          script: |
+            const fs = require('fs');
+            const { owner, repo } = context.repo;
+            const branch = context.ref.replace('refs/heads/', '');
+            if (!branch || branch === context.ref) {
+              core.setFailed('A branch ref is required to commit uv.lock');
+              return;
+            }
+            const content = fs.readFileSync('uv.lock', 'utf8');
+            let sha;
+            try {
+              const current = await github.rest.repos.getContent({
+                owner, repo, path: 'uv.lock', ref: branch
+              });
+              sha = current.data.sha;
+            } catch (error) {
+              if (error.status !== 404) throw error;
+            }
+            await github.rest.repos.createOrUpdateFileContents({
+              owner,
+              repo,
+              path: 'uv.lock',
+              branch,
+              message: 'build: commit reproducible uv dependency lock',
+              content: Buffer.from(content, 'utf8').toString('base64'),
+              ...(sha ? { sha } : {})
+            });
       - name: Upload resolved lockfile
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -103,7 +134,7 @@ jobs:
         if: matrix.python-version != '3.16'
         run: |
           uv sync --frozen --no-default-groups --group type
-          uv run --frozen mypy src
+          uv run --no-sync mypy src
       - name: Build wheel
         if: matrix.python-version == '3.13'
         run: uv build
