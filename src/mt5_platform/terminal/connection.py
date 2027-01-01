@@ -89,7 +89,9 @@ class OfficialMetaTrader5Adapter:
                 portable=portable,
             )
         except (OSError, RuntimeError, TypeError) as error:
-            raise MT5ConnectionError("mt5.api.initialize_failed", self._error(api)) from error
+            raise MT5ConnectionError(
+                "mt5.api.initialize_failed", self._error(api)
+            ) from error
         if not initialized:
             raise MT5ConnectionError("mt5.api.initialize_failed", self._error(api))
         self._initialized = True
@@ -97,7 +99,9 @@ class OfficialMetaTrader5Adapter:
         try:
             terminal = api.terminal_info()
             if terminal is None:
-                raise MT5ConnectionError("mt5.api.terminal_info_unavailable", self._error(api))
+                raise MT5ConnectionError(
+                    "mt5.api.terminal_info_unavailable", self._error(api)
+                )
             connected = bool(getattr(terminal, "connected", False))
             raw_account = api.account_info()
             account = self._account(raw_account)
@@ -133,7 +137,9 @@ class OfficialMetaTrader5Adapter:
             raise
         except (AttributeError, OSError, RuntimeError, TypeError, ValueError) as error:
             self.shutdown()
-            raise MT5ConnectionError("mt5.api.snapshot_failed", self._error(api)) from error
+            raise MT5ConnectionError(
+                "mt5.api.snapshot_failed", self._error(api)
+            ) from error
 
     @staticmethod
     def _account(raw: object | None) -> AccountIdentity | None:
