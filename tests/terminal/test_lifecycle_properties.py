@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import unittest
 from datetime import timedelta
+from itertools import pairwise
 from string import ascii_letters
 
-from hypothesis import settings, strategies as st
+from hypothesis import settings
+from hypothesis import strategies as st
 from hypothesis.stateful import (
     RuleBasedStateMachine,
     invariant,
@@ -53,7 +55,7 @@ class _TerminalLifecycleProperties(RuleBasedStateMachine):
         )
         assert all(
             previous.current is current.previous
-            for previous, current in zip(history, history[1:])
+            for previous, current in pairwise(history)
         )
         if history:
             assert self.machine.state is history[-1].current
