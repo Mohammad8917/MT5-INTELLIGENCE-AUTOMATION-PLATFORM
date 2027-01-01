@@ -173,10 +173,10 @@ jobs:
         run: uv build
 
   mutation:
-    name: Windows / Mutation testing
+    name: Linux / Mutation testing
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     needs: resolve
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - name: Check out source
