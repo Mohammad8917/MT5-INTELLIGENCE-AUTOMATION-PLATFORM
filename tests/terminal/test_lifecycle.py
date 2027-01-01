@@ -122,9 +122,11 @@ class LifecycleTests(unittest.TestCase):
                 process_lister=lambda: next(observations),
                 process_starter=starter,
                 monotonic=lambda: 1.0,
+                process_stamper=lambda _pid: 987,
             )
             result = launcher.launch(executable, portable=True)
             self.assertEqual(result.pid, 456)
+            self.assertEqual(result.process_stamp, 987)
             self.assertFalse(result.reused_existing)
             command = starter.call_args.args[0]
             self.assertEqual(Path(command[0]).resolve(), executable.resolve())
@@ -138,11 +140,32 @@ class LifecycleTests(unittest.TestCase):
                 Path(directory) / "locks",
                 process_lister=lambda: {456: str(executable)},
                 process_starter=starter,
+                process_stamper=lambda _pid: 654,
             )
             result = launcher.launch(executable)
             self.assertTrue(result.reused_existing)
             self.assertEqual(result.pid, 456)
+            self.assertEqual(result.process_stamp, 654)
             starter.assert_not_called()
+
+    def test_launch_rejects_duplicate_processes_appearing_during_startup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            observations = iter(
+                (
+                    {},
+                    {456: str(executable), 789: str(executable)},
+                )
+            )
+            launcher = TerminalLauncher(
+                Path(directory) / "locks",
+                process_lister=lambda: next(observations),
+                process_starter=Mock(return_value=_FakeProcess()),
+                monotonic=lambda: 1.0,
+            )
+            with self.assertRaises(TerminalLaunchError) as caught:
+                launcher.launch(executable)
+            self.assertEqual(caught.exception.key, "mt5.launch.ambiguous_instances")
 
     def test_launch_rejects_ambiguous_existing_instances(self):
         with tempfile.TemporaryDirectory() as directory:
