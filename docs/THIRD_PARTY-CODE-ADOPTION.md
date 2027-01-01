@@ -43,3 +43,16 @@
 | 15 | Exact successful-connection criteria | Not implemented. |
 
 No requirement in this table is marked complete. Opening or finding a terminal window is not treated as a successful broker connection.
+
+
+## Other repositories evaluated (not copied in this commit)
+
+| Repository | License evidence | Relevant contribution | Decision |
+|---|---|---|---|
+| [ariadng/metatrader-mcp-server](https://github.com/ariadng/metatrader-mcp-server) | MIT; LICENSE inspected | Python MetaTrader5 connection, terminal/account information and version/build access | Not copied yet. Its project is explicitly trading-capable, has a broad dependency set, and the inspected connection retry loop retries authorization failures. Only read-only adapter pieces may be considered after isolating the trading surface and reviewing tests. |
+| [RAo797bit/mt5-multi-terminal-manager](https://github.com/RAo797bit/mt5-multi-terminal-manager) | MIT; LICENSE inspected | Multi-terminal process matching and launch polling | Not copied. The inspected manager imports project-specific Account/logger modules and relies on psutil; it does not establish broker connectivity. |
+| [BigMitchGit/mt5_remote](https://github.com/BigMitchGit/mt5_remote) | MIT; LICENSE.txt inspected | Multi-terminal remote process architecture | Not copied. It introduces a remote/RPyC deployment model and pins older MT5/pywin32 dependencies; that is not justified for this local Windows terminal-management slice. |
+| [AceWritesCode/fx-freeplay](https://github.com/AceWritesCode/fx-freeplay) | No license file found in the inspected repository tree | Terminal discovery | Not copied; no reuse without a verifiable license grant. |
+| [arman360x/MT5-MT4-Manager](https://github.com/arman360x/MT5-MT4-Manager) | No LICENSE/ LICENSE.txt found at inspected paths | Process and terminal management | Not copied; licensing was not established. |
+
+The MQL5 Terminal Manager articles were also used as behavioral references for the distinction between process startup and an asynchronous EA/broker handshake. They are not treated as a code license and no article code was copied.
