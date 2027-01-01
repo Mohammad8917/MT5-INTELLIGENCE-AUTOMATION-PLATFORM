@@ -23,7 +23,7 @@ class StateTransition:
 
 
 class ConnectionStateMachine:
-    _ALLOWED: ClassVar[dict[ConnectionState, frozenset[ConnectionState]] = {
+    _ALLOWED: ClassVar[dict[ConnectionState, frozenset[ConnectionState]]] = {
         ConnectionState.DISCONNECTED: frozenset(
             {
                 ConnectionState.RECOVERING,
