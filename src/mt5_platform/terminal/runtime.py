@@ -304,9 +304,7 @@ class TerminalRuntime:
                     TerminalLifecycleState.WINDOW_READY,
                     f"terminal_window_verified:{window.hwnd}",
                 )
-                result = TerminalRuntimeResult(
-                    launch, connection, window, self.expected_build
-                )
+                result = TerminalRuntimeResult(launch, connection, window, self.expected_build)
                 if not result.connected:
                     raise RuntimeErrorState("mt5.runtime.connection_acceptance_failed")
                 self.lifecycle.transition(
@@ -350,9 +348,7 @@ class TerminalRuntime:
                     TerminalLifecycleState.WINDOW_READY,
                     f"recovery_window_verified:{window.hwnd}",
                 )
-                result = TerminalRuntimeResult(
-                    launch, connection, window, self.expected_build
-                )
+                result = TerminalRuntimeResult(launch, connection, window, self.expected_build)
                 if not result.connected:
                     raise RuntimeErrorState("mt5.runtime.recovery_acceptance_failed")
                 self.lifecycle.transition(
