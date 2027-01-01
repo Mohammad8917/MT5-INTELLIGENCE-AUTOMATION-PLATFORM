@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 from .connection import MT5ConnectionError, OfficialMetaTrader5Adapter
@@ -50,45 +51,55 @@ class ConnectionSupervisor:
         self.freshness_symbol = freshness_symbol.strip()
         self.max_tick_age_seconds = max_tick_age_seconds
         self._last_snapshot: ConnectionSnapshot | None = None
+        self._lock = threading.RLock()
 
     @property
     def last_snapshot(self) -> ConnectionSnapshot | None:
-        return self._last_snapshot
+        with self._lock:
+            return self._last_snapshot
 
     def connect(self) -> ConnectionSnapshot:
-        self.state_machine.begin_recovery()
-        return self._run_recovery()
+        with self._lock:
+            self.state_machine.begin_recovery()
+            return self._run_recovery()
 
     def recover(self) -> ConnectionSnapshot:
-        self.state_machine.begin_recovery()
-        return self._run_recovery()
+        with self._lock:
+            self.state_machine.begin_recovery()
+            return self._run_recovery()
 
     def refresh(self) -> ConnectionSnapshot:
-        try:
-            snapshot = self.adapter.observe(
-                self.terminal_path,
-                expected_login=self.expected_login,
-                expected_server=self.expected_server,
-                expected_broker=self.expected_broker,
-                freshness_symbol=self.freshness_symbol,
-                max_tick_age_seconds=self.max_tick_age_seconds,
-            )
-        except MT5ConnectionError as error:
-            self.adapter.shutdown()
-            if error.key == "mt5.api.terminal_info_unavailable":
-                self.state_machine.mark_disconnected(error.key)
-                raise TransientConnectionError(error.key) from error
-            self.state_machine.fail(error.key)
-            raise
-        self.state_machine.observe(snapshot)
-        self._last_snapshot = snapshot
-        return snapshot
+        with self._lock:
+            if self.state_machine.state is ConnectionState.STOPPED:
+                raise RuntimeError("mt5.connection.supervisor_stopped")
+            if self.state_machine.state is ConnectionState.FAILED:
+                raise RuntimeError("mt5.connection.recovery_required")
+            try:
+                snapshot = self.adapter.observe(
+                    self.terminal_path,
+                    expected_login=self.expected_login,
+                    expected_server=self.expected_server,
+                    expected_broker=self.expected_broker,
+                    freshness_symbol=self.freshness_symbol,
+                    max_tick_age_seconds=self.max_tick_age_seconds,
+                )
+            except MT5ConnectionError as error:
+                self.adapter.shutdown()
+                if error.key == "mt5.api.terminal_info_unavailable":
+                    self.state_machine.mark_disconnected(error.key)
+                    raise TransientConnectionError(error.key) from error
+                self.state_machine.fail(error.key)
+                raise
+            self.state_machine.observe(snapshot)
+            self._last_snapshot = snapshot
+            return snapshot
 
     def close(self) -> None:
-        try:
-            self.adapter.shutdown()
-        finally:
-            self.state_machine.stop()
+        with self._lock:
+            try:
+                self.adapter.shutdown()
+            finally:
+                self.state_machine.stop()
 
     def _run_recovery(self) -> ConnectionSnapshot:
         def attempt() -> ConnectionSnapshot:
