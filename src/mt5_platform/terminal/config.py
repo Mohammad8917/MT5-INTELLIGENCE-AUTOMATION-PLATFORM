@@ -27,7 +27,11 @@ class TerminalConfig:
             raise TypeError("executable must be a pathlib.Path")
         if self.executable.name.casefold() != "terminal64.exe":
             raise ValueError("executable must point to terminal64.exe")
-        if isinstance(self.expected_login, bool) or self.expected_login <= 0:
+        if (
+            isinstance(self.expected_login, bool)
+            or not isinstance(self.expected_login, int)
+            or self.expected_login <= 0
+        ):
             raise ValueError("expected_login must be a positive integer")
         if not isinstance(self.expected_server, str) or not self.expected_server.strip():
             raise ValueError("expected_server is required")

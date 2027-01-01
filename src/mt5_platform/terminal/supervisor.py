@@ -34,11 +34,20 @@ class ConnectionSupervisor:
         freshness_symbol: str,
         max_tick_age_seconds: float = 120.0,
     ) -> None:
-        if isinstance(expected_login, bool) or expected_login <= 0:
-            raise ValueError("expected_login must be positive")
-        if not expected_server.strip() or not expected_broker.strip():
+        if (
+            isinstance(expected_login, bool)
+            or not isinstance(expected_login, int)
+            or expected_login <= 0
+        ):
+            raise ValueError("expected_login must be a positive integer")
+        if (
+            not isinstance(expected_server, str)
+            or not expected_server.strip()
+            or not isinstance(expected_broker, str)
+            or not expected_broker.strip()
+        ):
             raise ValueError("expected server and broker are required")
-        if not freshness_symbol.strip():
+        if not isinstance(freshness_symbol, str) or not freshness_symbol.strip():
             raise ValueError("freshness_symbol is required")
         if not isfinite(max_tick_age_seconds) or max_tick_age_seconds <= 0:
             raise ValueError("max_tick_age_seconds must be finite and positive")
