@@ -19,7 +19,8 @@
   - terminal_windows.py: `16aa5fe0652dc248f3c44d31fdd980ea4714c0a6`
 - Adaptations: imports were redirected into `mt5_platform.terminal`; discovery now consumes the target's minimal `TerminalInstance` model; logger namespace changed. Core process/window algorithms are adopted from upstream.
 - Not imported: ZoneTrading persistence, credential storage, worker/core runtime, trading/order modules, installer/uninstaller and UI. Their internal dependencies and product scope were not accepted as a safe direct transplant.
-- Validation status: code copied and import paths adapted. Target-side tests, static checks, Windows runtime checks and live MT5/broker checks have NOT yet been run. This is an adoption stage, not a completed or accepted terminal subsystem.
+- Adapted upstream test: `core/desktop/tests/test_window_identity.py` (upstream blob `62f0f374afdf491bc6e9cdca5346223fc3bb5a52`) → `tests/terminal/test_window_identity.py`; unrelated `algo_trading` assertions were excluded because that component is outside this adoption scope.
+- Validation status: code and selected upstream tests copied/adapted and import paths redirected. Target-side tests, static checks, Windows runtime checks and live MT5/broker checks have NOT yet been run. This is an adoption stage, not a completed or accepted terminal subsystem.
 
 ## Scope status against the 15 requested requirements
 
