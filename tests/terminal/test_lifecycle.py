@@ -987,6 +987,37 @@ with LaunchLock(Path(sys.argv[1])):
             recovery.assert_not_called()
             supervisor.close()
 
+    def test_monitor_fails_closed_when_live_process_identity_is_unverified(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            api = _FakeMT5()
+            machine = ConnectionStateMachine()
+            supervisor = ConnectionSupervisor(
+                OfficialMetaTrader5Adapter(api),
+                machine,
+                ConnectionRecovery(sleep=lambda _delay: None),
+                executable,
+                expected_login=123456,
+                expected_server="Broker-Demo",
+                expected_broker="Broker Ltd",
+                freshness_symbol="EURUSD",
+            )
+            supervisor.connect()
+            monitor = ConnectionMonitor(
+                supervisor,
+                preflight=lambda: TerminalObservation(executable, (456,), (), True, None),
+            )
+            with patch.object(
+                supervisor,
+                "refresh",
+                side_effect=AssertionError("unverified process identity must not be polled"),
+            ):
+                with self.assertRaises(TerminalProcessIdentityUnverifiedError):
+                    monitor.poll_once()
+            self.assertEqual(machine.state, ConnectionState.DEGRADED)
+            self.assertEqual(len(api.initialize_calls), 1)
+            supervisor.close()
+
     def test_monitor_fails_closed_when_process_has_no_main_window_or_unknown_window_state(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
