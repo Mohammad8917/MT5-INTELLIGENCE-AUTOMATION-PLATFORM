@@ -71,7 +71,8 @@ class TerminalLauncher:
         if any(not isinstance(arg, str) or "\x00" in arg for arg in arguments):
             raise ValueError("arguments must be NUL-free strings")
 
-        lock_name = hashlib.sha256(processes.normalize(target).encode("utf-8")).hexdigest() + ".lock"
+        lock_digest = hashlib.sha256(processes.normalize(target).encode("utf-8"))
+        lock_name = f"{lock_digest.hexdigest()}.lock"
         lock = LaunchLock(self.lock_dir / lock_name)
         try:
             with lock:
@@ -85,7 +86,11 @@ class TerminalLauncher:
                 if portable:
                     command.append("/portable")
                 command.extend(arguments)
-                flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if os.name == "nt" else 0
+                flags = (
+                    getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+                    if os.name == "nt"
+                    else 0
+                )
                 try:
                     process = self.process_starter(
                         command,
@@ -94,7 +99,9 @@ class TerminalLauncher:
                         creationflags=flags,
                     )
                 except OSError as error:
-                    raise TerminalLaunchError("mt5.launch.process_start_failed") from error
+                    raise TerminalLaunchError(
+                        "mt5.launch.process_start_failed"
+                    ) from error
 
                 deadline = self.monotonic() + startup_timeout
                 while self.monotonic() < deadline:
@@ -102,7 +109,9 @@ class TerminalLauncher:
                         raise TerminalLaunchError("mt5.launch.process_exited_early")
                     pids = self._matching_pids(target, self.process_lister())
                     if process.pid in pids:
-                        return LaunchResult(target, process.pid, self.monotonic(), False)
+                        return LaunchResult(
+                            target, process.pid, self.monotonic(), False
+                        )
                     self.sleep(0.05)
                 raise TerminalLaunchError("mt5.launch.startup_timeout")
         except LaunchLockError as error:
