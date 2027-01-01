@@ -26,6 +26,7 @@ class WindowObservation:
     pid: int
     state: WindowState
     maximized: bool
+    foreground: bool = False
 
 
 def _user32() -> object:
@@ -44,6 +45,7 @@ def _user32() -> object:
     api.ShowWindowAsync.restype = wintypes.BOOL
     api.SetForegroundWindow.argtypes = [wintypes.HWND]
     api.SetForegroundWindow.restype = wintypes.BOOL
+    api.GetForegroundWindow.restype = wintypes.HWND
     api.SendMessageTimeoutW.argtypes = [
         wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM,
         wintypes.UINT, wintypes.UINT, ctypes.POINTER(ctypes.c_size_t),
@@ -65,7 +67,7 @@ def inspect_window(hwnd: int, pid: int, *, timeout_ms: int = 1500) -> WindowObse
     if not api.IsWindow(hwnd):
         alive = pid in processes.running_executables()
         state = WindowState.UNKNOWN if alive else WindowState.PROCESS_EXITED
-        return WindowObservation(hwnd, pid, state, False)
+        return WindowObservation(hwnd, pid, state, False, False)
     result = ctypes.c_size_t()
     # A bounded WM_NULL round-trip avoids classifying a slow but healthy window
     # as hung based only on elapsed time in the caller.
@@ -80,7 +82,9 @@ def inspect_window(hwnd: int, pid: int, *, timeout_ms: int = 1500) -> WindowObse
         state = WindowState.MINIMIZED
     else:
         state = WindowState.VISIBLE
-    return WindowObservation(hwnd, pid, state, bool(api.IsZoomed(hwnd)))
+    return WindowObservation(
+        hwnd, pid, state, bool(api.IsZoomed(hwnd)), api.GetForegroundWindow() == hwnd
+    )
 
 
 def inspect_terminal(path: Path) -> list[WindowObservation]:
@@ -123,10 +127,17 @@ def activate_and_maximize(
         observed = inspect_window(hwnd, pid)
         if observed.state == WindowState.NOT_RESPONDING:
             raise WindowControlError("mt5.window.not_responding")
-        if observed.maximized and observed.state == WindowState.VISIBLE:
+        if (
+            observed.maximized
+            and observed.state == WindowState.VISIBLE
+            and observed.foreground
+        ):
             return observed
         sleep(0.05)
-    raise WindowControlError("mt5.window.maximize_unconfirmed")
+    final = inspect_window(hwnd, pid)
+    if not final.maximized or final.state != WindowState.VISIBLE:
+        raise WindowControlError("mt5.window.maximize_unconfirmed")
+    raise WindowControlError("mt5.window.activation_unconfirmed")
 
 
 @dataclass(frozen=True, slots=True)
