@@ -289,11 +289,14 @@ def read_origin(folder: Path) -> str | None:
         raw = path.read_bytes()
     except OSError:
         return None
-    encodings = (
-        ("utf-16", "utf-8-sig")
-        if raw.startswith((b"\xff\xfe", b"\xfe\xff"))
-        else ("utf-8-sig", "utf-16")
-    )
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        encodings = ("utf-16",)
+    elif raw.startswith(b"\xef\xbb\xbf"):
+        encodings = ("utf-8-sig",)
+    elif b"\x00" in raw:
+        encodings = ("utf-16-le", "utf-16-be")
+    else:
+        encodings = ("utf-8",)
     for encoding in encodings:
         try:
             text = raw.decode(encoding).strip().strip("\x00").strip()
