@@ -1,0 +1,41 @@
+default_language_version:
+  python: python3.13
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-yaml
+      - id: check-toml
+      - id: check-added-large-files
+      - id: detect-private-key
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+
+  - repo: https://github.com/astral-sh/uv-pre-commit
+    rev: 0.13.13
+    hooks:
+      - id: uv-lock
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.3
+    hooks:
+      - id: ruff-check
+        args: [--config, pyproject.toml]
+      - id: ruff-format
+        args: [--config, pyproject.toml]
+
+  - repo: local
+    hooks:
+      - id: mypy
+        name: mypy strict type check
+        entry: uv run --no-sync mypy src
+        language: system
+        pass_filenames: false
+        types: [python]
+      - id: bandit
+        name: Bandit security scan
+        entry: uv run --no-sync bandit -r src
+        language: system
+        pass_filenames: false
+        types: [python]
