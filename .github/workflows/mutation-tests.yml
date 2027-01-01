@@ -1,0 +1,111 @@
+name: Mutation tests
+
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  mutation:
+    name: Windows / Mutation analysis
+    runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          architecture: x64
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version-file: pyproject.toml
+          enable-cache: true
+      - name: Install locked mutation dependencies
+        run: uv sync --frozen --no-default-groups --group test --group mutation
+      - name: Verify baseline tests
+        run: uv run --frozen pytest -q
+      - name: Run mutation testing
+        run: uv run --frozen mutmut run
+      - name: Classify mutation results
+        id: mutation
+        shell: pwsh
+        run: |
+          $results = @(uv run --frozen mutmut results --all)
+          if ($LASTEXITCODE -ne 0) {
+            throw "Unable to retrieve Mutmut 3.10.0 results"
+          }
+          $results | Set-Content -Path mutation-results.txt -Encoding utf8
+          $sample = @(
+            "    sample.killed: killed",
+            "    sample.survived: survived",
+            "    sample.no_tests: no tests"
+          )
+          $sampleMutants = @($sample | Where-Object { $_ -match "^\s{4,}\S.*:\s+\S.*$" })
+          $sampleNotKilled = @($sampleMutants | Where-Object { $_ -notmatch "^\s{4,}\S.*:\s+killed\s*$" })
+          if ($sampleMutants.Count -ne 3 -or $sampleNotKilled.Count -ne 2) {
+            throw "Mutation result parser self-test failed for multi-word statuses"
+          }
+          $mutantLines = @($results | ForEach-Object { $_.TrimStart([char]0xFEFF) } | Where-Object { $_ -match "^\s{4,}\S.*:\s+\S.*$" })
+          if ($mutantLines.Count -eq 0) {
+            throw "Mutation testing produced no mutant result records"
+          }
+          $killed = @($mutantLines | Where-Object { $_ -match ":\s+killed\s*$" })
+          $notKilled = @($mutantLines | Where-Object { $_ -notmatch ":\s+killed\s*$" })
+          $score = [math]::Round(($killed.Count / $mutantLines.Count) * 100, 2)
+          "total=$($mutantLines.Count)" >> $env:GITHUB_OUTPUT
+          "killed=$($killed.Count)" >> $env:GITHUB_OUTPUT
+          "not_killed=$($notKilled.Count)" >> $env:GITHUB_OUTPUT
+          "mutation_score=$score" >> $env:GITHUB_OUTPUT
+      - name: Publish mutation summary
+        if: always()
+        shell: pwsh
+        run: |
+          $summary = @(
+            "Mutmut version: 3.10.0 (uv.lock pinned)",
+            "Commit: $env:GITHUB_SHA",
+            "Mutation analysis step outcome: ${{ steps.mutation.outcome }}"
+          )
+          if (Test-Path mutation-results.txt) {
+            $mutantLines = @(Get-Content mutation-results.txt | ForEach-Object { $_.TrimStart([char]0xFEFF) } | Where-Object { $_ -match "^\s{4,}\S.*:\s+\S.*$" })
+            $killed = @($mutantLines | Where-Object { $_ -match ":\s+killed\s*$" })
+            $notKilled = @($mutantLines | Where-Object { $_ -notmatch ":\s+killed\s*$" })
+            if ($mutantLines.Count -gt 0) {
+              $score = [math]::Round(($killed.Count / $mutantLines.Count) * 100, 2)
+              $summary += "Mutants: $($mutantLines.Count)"
+              $summary += "Killed: $($killed.Count)"
+              $summary += "Not killed / no tests / timeout / other: $($notKilled.Count)"
+              $summary += "Mutation score: $score%"
+            }
+            $summary += "Full per-mutant results: mutation-results.txt"
+          } else {
+            $summary += "Mutant results were not produced; inspect the failed preceding step."
+          }
+          $summary += "The engineering notebook requires mutation testing but defines no numeric mutation-score threshold; non-killed results are reported for review."
+          $summary | Set-Content -Path mutation-summary.txt -Encoding utf8
+      - name: Upload mutation evidence
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: mutation-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            mutation-summary.txt
+            mutation-results.txt
+          if-no-files-found: warn
+          retention-days: 30
