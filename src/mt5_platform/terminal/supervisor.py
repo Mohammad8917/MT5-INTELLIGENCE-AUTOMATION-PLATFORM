@@ -1,22 +1,21 @@
-"""Orchestrate read-only MT5 connection, identity verification and recovery."""
+"""Connection supervisor with fail-closed identity and freshness acceptance."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from pathlib import Path
 
 from .connection import MT5ConnectionError, OfficialMetaTrader5Adapter
-from .contracts import ConnectionSnapshot, ConnectionState
+from .contracts import ConnectionSnapshot, ConnectionState, DataFreshness
 from .recovery import ConnectionRecovery, RecoveryFailed
 from .state_machine import ConnectionStateMachine
 
 
 class TransientConnectionError(RuntimeError):
-    """A connection failure that policy explicitly permits retrying."""
+    """A bounded-retry connection or data-availability failure."""
 
 
 class AccountIdentityMismatch(RuntimeError):
-    """The connected account/server does not match the configured target."""
+    """The connected terminal does not match the configured identity."""
 
 
 class ConnectionSupervisor:
@@ -29,46 +28,66 @@ class ConnectionSupervisor:
         *,
         expected_login: int,
         expected_server: str,
-        retryable_error: Callable[[Exception], bool] | None = None,
-        freshness_symbol: str | None = None,
-        portable: bool = False,
+        expected_broker: str,
+        freshness_symbol: str,
+        max_tick_age_seconds: float = 120.0,
     ) -> None:
-        if expected_login <= 0 or not expected_server.strip():
-            raise ValueError("expected login and server are required")
+        if expected_login <= 0:
+            raise ValueError("expected_login must be positive")
+        if not expected_server.strip() or not expected_broker.strip():
+            raise ValueError("expected server and broker are required")
+        if not freshness_symbol.strip():
+            raise ValueError("freshness_symbol is required")
+        if max_tick_age_seconds < 0:
+            raise ValueError("max_tick_age_seconds must be non-negative")
         self.adapter = adapter
         self.state_machine = state_machine
         self.recovery = recovery
-        self.terminal_path = Path(terminal_path)
+        self.terminal_path = Path(terminal_path).expanduser().resolve()
         self.expected_login = expected_login
         self.expected_server = expected_server.strip()
-        self.retryable_error = retryable_error or (
-            lambda error: isinstance(error, TransientConnectionError)
-        )
-        self.freshness_symbol = freshness_symbol
-        self.portable = portable
+        self.expected_broker = expected_broker.strip()
+        self.freshness_symbol = freshness_symbol.strip()
+        self.max_tick_age_seconds = max_tick_age_seconds
+        self._last_snapshot: ConnectionSnapshot | None = None
+
+    @property
+    def last_snapshot(self) -> ConnectionSnapshot | None:
+        return self._last_snapshot
 
     def connect(self) -> ConnectionSnapshot:
         self.state_machine.begin_recovery()
         return self._run_recovery()
 
+    def recover(self) -> ConnectionSnapshot:
+        self.state_machine.begin_recovery()
+        return self._run_recovery()
+
     def refresh(self) -> ConnectionSnapshot:
-        """Observe the active session and detect account/server changes."""
         try:
             snapshot = self.adapter.observe(
                 self.terminal_path,
                 expected_login=self.expected_login,
                 expected_server=self.expected_server,
+                expected_broker=self.expected_broker,
                 freshness_symbol=self.freshness_symbol,
+                max_tick_age_seconds=self.max_tick_age_seconds,
             )
         except MT5ConnectionError as error:
+            if error.key == "mt5.api.terminal_info_unavailable":
+                self.state_machine.mark_disconnected(error.key)
+                raise TransientConnectionError(error.key) from error
             self.state_machine.fail(error.key)
             raise
         self.state_machine.observe(snapshot)
+        self._last_snapshot = snapshot
         return snapshot
 
-    def recover(self) -> ConnectionSnapshot:
-        self.state_machine.begin_recovery()
-        return self._run_recovery()
+    def close(self) -> None:
+        try:
+            self.adapter.shutdown()
+        finally:
+            self.state_machine.stop()
 
     def _run_recovery(self) -> ConnectionSnapshot:
         def attempt() -> ConnectionSnapshot:
@@ -77,40 +96,31 @@ class ConnectionSupervisor:
                 self.terminal_path,
                 expected_login=self.expected_login,
                 expected_server=self.expected_server,
+                expected_broker=self.expected_broker,
                 freshness_symbol=self.freshness_symbol,
-                portable=self.portable,
+                max_tick_age_seconds=self.max_tick_age_seconds,
             )
-            if not snapshot.terminal_connected:
-                self.adapter.shutdown()
-                raise TransientConnectionError("mt5.connection.broker_disconnected")
-            if snapshot.account is None:
-                self.adapter.shutdown()
-                raise AccountIdentityMismatch("mt5.connection.account_unavailable")
-            if not snapshot.account_matches:
-                self.adapter.shutdown()
-                raise AccountIdentityMismatch(
-                    "mt5.connection.account_identity_mismatch"
-                )
+            if not snapshot.terminal_responsive or not snapshot.terminal_connected:
+                raise TransientConnectionError("mt5.connection.broker_unavailable")
+            if not snapshot.account_verified:
+                raise AccountIdentityMismatch("mt5.connection.identity_mismatch")
+            if snapshot.data_freshness is not DataFreshness.FRESH:
+                raise TransientConnectionError("mt5.connection.data_not_fresh")
             return snapshot
 
         try:
             snapshot = self.recovery.run(
                 attempt,
-                is_retryable=lambda error: (
-                    not isinstance(error, AccountIdentityMismatch)
-                    and self.retryable_error(error)
-                ),
+                is_retryable=lambda error: isinstance(error, TransientConnectionError),
             )
-        except RecoveryFailed as error:
-            self.adapter.shutdown()
-            self.state_machine.fail(str(error.__cause__ or error))
+            self.state_machine.observe(snapshot)
+            if self.state_machine.state is not ConnectionState.CONNECTED:
+                raise AccountIdentityMismatch("mt5.connection.acceptance_failed")
+            self._last_snapshot = snapshot
+            return snapshot
+        except RecoveryFailed:
+            self.state_machine.fail("mt5.connection.recovery_failed")
             raise
-        self.state_machine.observe(snapshot)
-        if self.state_machine.state != ConnectionState.ACCOUNT_VERIFIED:
-            self.adapter.shutdown()
-            self.state_machine.fail("mt5.connection.acceptance_invariant_failed")
-            raise MT5ConnectionError("mt5.connection.acceptance_invariant_failed")
-        return snapshot
-
-    def close(self) -> None:
-        self.adapter.shutdown()
+        except Exception:
+            self.state_machine.fail("mt5.connection.recovery_failed")
+            raise
