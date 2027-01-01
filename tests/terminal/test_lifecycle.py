@@ -819,6 +819,61 @@ class LifecycleTests(unittest.TestCase):
             runtime.close()
             second_controller.stop.assert_called_once()
 
+    def test_runtime_wires_monitor_recovery_to_full_runtime_recovery(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            snapshot = ConnectionSnapshot(
+                observed_at=datetime.now(UTC),
+                terminal_path=executable,
+                terminal_version=TerminalVersion(500, 0, 4600),
+                terminal_connected=True,
+                account=AccountIdentity(123456, "Broker-Demo", company="Broker Ltd"),
+                expected_login=123456,
+                expected_server="Broker-Demo",
+                expected_broker="Broker Ltd",
+                account_matches=True,
+                data_freshness=DataFreshness.FRESH,
+                tick_time_utc=datetime.now(UTC),
+                last_error=None,
+                observed_terminal_path=executable.parent,
+                terminal_path_matches=True,
+                terminal_build_matches=True,
+                terminal_broker_matches=True,
+                terminal_responsive=True,
+            )
+            launcher = Mock()
+            launcher.launch.return_value = SimpleNamespace(
+                pid=456, reused_existing=False, process_stamp=123
+            )
+            supervisor = Mock()
+            supervisor.connect.return_value = snapshot
+            controller = Mock()
+            controller.activate_and_maximize.return_value = WindowObservation(
+                10, 456, WindowState.VISIBLE, True, True
+            )
+            with patch(
+                "mt5_platform.terminal.runtime.ConnectionMonitor"
+            ) as monitor_factory:
+                monitor = monitor_factory.return_value
+                runtime = TerminalRuntime(
+                    executable,
+                    launcher,
+                    supervisor,
+                    window_factory=lambda _path: controller,
+                    process_stamper=lambda _pid: 123,
+                    monitor_enabled=True,
+                )
+                result = runtime.start()
+                self.assertTrue(result.connected)
+                monitor_factory.assert_called_once()
+                self.assertEqual(
+                    monitor_factory.call_args.kwargs["recovery_callback"],
+                    runtime.recover_connection,
+                )
+                monitor.start.assert_called_once()
+                runtime.close()
+                monitor.stop.assert_called_once()
+
     def test_runtime_rejects_recovery_before_start(self):
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
