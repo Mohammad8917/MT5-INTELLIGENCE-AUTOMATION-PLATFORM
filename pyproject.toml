@@ -3,6 +3,7 @@ name = "mt5-platform"
 version = "0.1.0"
 description = "MT5 terminal discovery, lifecycle management, and read-only connection verification"
 readme = "README.md"
+license-files = ["third_party/licenses/*", "third_party/notices/*"]
 requires-python = ">=3.13"
 dependencies = []
 
