@@ -101,13 +101,14 @@ class OfficialMetaTrader5Adapter:
             account = self._account(raw_account)
             raw_version = api.version()
             version = self._version(raw_version)
+            # A current account is not "verified" unless the caller supplied
+            # both expected identity dimensions. Missing expectations fail closed.
             matches = bool(
                 account is not None
-                and (expected_login is None or account.login == expected_login)
-                and (
-                    expected_server is None
-                    or account.server.casefold() == expected_server.casefold()
-                )
+                and expected_login is not None
+                and expected_server is not None
+                and account.login == expected_login
+                and account.server.casefold() == expected_server.casefold()
             )
             freshness, tick_time = self._freshness(
                 api, freshness_symbol, max_tick_age_seconds
