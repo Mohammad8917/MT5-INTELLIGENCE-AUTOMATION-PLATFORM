@@ -76,6 +76,10 @@ jobs:
           "killed=$($killed.Count)" >> $env:GITHUB_OUTPUT
           "not_killed=$($notKilled.Count)" >> $env:GITHUB_OUTPUT
           "mutation_score=$score" >> $env:GITHUB_OUTPUT
+          if ($notKilled.Count -gt 0 -or $score -lt 100.00) {
+            $notKilled | ForEach-Object { Write-Output $_ }
+            throw "Mutation gate requires 100% killed mutants; review and resolve every non-killed result"
+          }
       - name: Publish mutation summary
         if: always()
         shell: pwsh
@@ -83,7 +87,8 @@ jobs:
           $summary = @(
             "Mutmut version: 3.10.0 (uv.lock pinned)",
             "Commit: $env:GITHUB_SHA",
-            "Mutation analysis step outcome: ${{ steps.mutation.outcome }}"
+            "Mutation analysis step outcome: ${{ steps.mutation.outcome }}",
+            "Acceptance threshold: 100% killed mutants; non-killed mutants block acceptance."
           )
           if (Test-Path mutation-results.txt) {
             $mutantLines = @(Get-Content mutation-results.txt | ForEach-Object { $_.TrimStart([char]0xFEFF) } | Where-Object { $_ -match "^\s{4,}\S.*:\s+\S.*$" })
@@ -100,7 +105,7 @@ jobs:
           } else {
             $summary += "Mutant results were not produced; inspect the failed preceding step."
           }
-          $summary += "The engineering notebook requires mutation testing but defines no numeric mutation-score threshold; non-killed results are reported for review."
+          $summary += "The project acceptance threshold is 100% killed mutants. Any surviving, untested, timed-out or unclassified mutant blocks acceptance and requires review."
           $summary | Set-Content -Path mutation-summary.txt -Encoding utf8
       - name: Upload mutation evidence
         if: always()
