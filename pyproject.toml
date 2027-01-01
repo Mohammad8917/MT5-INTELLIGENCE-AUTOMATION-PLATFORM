@@ -36,6 +36,9 @@ mutation = [
 dev = [
     "pre-commit>=4.6.2,<5",
 ]
+architecture = [
+    "import-linter>=2.18,<3",
+]
 
 [tool.uv]
 required-version = ">=0.13.13"
@@ -89,3 +92,26 @@ exclude_dirs = ["tests"]
 [tool.mutmut]
 source_paths = ["src/mt5_platform"]
 pytest_add_cli_args_test_selection = ["tests/"]
+confirm_survivors = true
+
+[tool.importlinter]
+root_package = "mt5_platform"
+include_external_packages = false
+exclude_type_checking_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Terminal modules have no circular dependencies"
+type = "acyclic_siblings"
+ancestors = ["mt5_platform"]
+
+[[tool.importlinter.contracts]]
+name = "Terminal subsystem follows dependency layers"
+type = "layers"
+layers = [
+    "mt5_platform.terminal.runtime",
+    "mt5_platform.terminal.monitor:mt5_platform.terminal.lifecycle",
+    "mt5_platform.terminal.supervisor:mt5_platform.terminal.state_machine",
+    "mt5_platform.terminal.connection:mt5_platform.terminal.discovery:mt5_platform.terminal.launcher:mt5_platform.terminal.windows",
+    "mt5_platform.terminal.window_state:mt5_platform.terminal.window_identity:mt5_platform.terminal.processes:mt5_platform.terminal.single_instance:mt5_platform.terminal.version_info:mt5_platform.terminal.recovery",
+    "mt5_platform.terminal.contracts:mt5_platform.terminal.models:mt5_platform.terminal.config",
+]
