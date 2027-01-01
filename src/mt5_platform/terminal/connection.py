@@ -343,7 +343,7 @@ class OfficialMetaTrader5Adapter:
         tick_time = datetime.fromtimestamp(float(raw_time), UTC)
         age = (datetime.now(UTC) - tick_time).total_seconds()
         if age < -5:
-            return DataFreshness.UNKNOWN, tick_time
+            return DataFreshness.INVALID, tick_time
         return (
             DataFreshness.FRESH if age <= max_age_seconds else DataFreshness.STALE,
             tick_time,
