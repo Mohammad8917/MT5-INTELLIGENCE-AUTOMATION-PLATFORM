@@ -8,8 +8,8 @@ registry views and ``drive_c`` paths apply.
 
 A MetaTrader uninstall entry whose folder is missing or has no ``terminal64.exe``
 is a *stale* entry (the uninstaller left the key behind). It is reported with
-``stale=True`` and never as a normal installation; ``registry_cleanup`` can
-remove exactly that key after re-verifying it.
+``stale=True`` and never as a normal installation. Discovery performs no
+registry mutation or cleanup.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Callable, Iterable
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
