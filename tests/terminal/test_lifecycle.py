@@ -273,6 +273,20 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(snapshot.data_freshness, DataFreshness.STALE)
             adapter.shutdown()
 
+    def test_connection_rejects_market_tick_far_in_the_future(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            adapter = OfficialMetaTrader5Adapter(_FakeMT5(tick_age=-30))
+            snapshot = adapter.connect(
+                executable,
+                freshness_symbol="EURUSD",
+                max_tick_age_seconds=60,
+            )
+            self.assertEqual(snapshot.data_freshness, DataFreshness.INVALID)
+            self.assertIsNotNone(snapshot.tick_time_utc)
+            self.assertFalse(snapshot.connection_ready)
+            adapter.shutdown()
+
     def test_connection_does_not_claim_connected_when_terminal_is_disconnected(self):
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
