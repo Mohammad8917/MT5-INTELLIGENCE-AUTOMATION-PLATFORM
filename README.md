@@ -120,12 +120,12 @@ uv export --frozen --no-default-groups --extra mt5 --format cyclonedx1.5 --outpu
 uv build
 ```
 
-Mutation testing is configured separately and runs on Linux because the mutation runner relies on process forking:
+Mutation testing uses the pinned Mutmut 3.10.0 release and runs in the Windows CI job on pull requests, scheduled runs, and manual dispatches. This release supports Windows through `spawn` process isolation; it is slower than POSIX `fork`, but avoids claiming unsupported native Windows behavior:
 
 ```bash
 uv sync --no-default-groups --group test --group mutation
 uv run mutmut run
-uv run mutmut results
+uv run mutmut results --all
 ```
 
 The CI pipeline also exports runtime and development CycloneDX SBOM artifacts and runs full-history Gitleaks scanning. uv's native CycloneDX export is documented as a preview feature, so its output must be validated before being treated as a release artifact. A configured gate is not evidence of a successful run. Acceptance requires the corresponding CI job to pass on the exact commit under review.
