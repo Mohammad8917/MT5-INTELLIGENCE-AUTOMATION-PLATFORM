@@ -8,6 +8,7 @@ import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
+from typing import NoReturn
 from unittest.mock import Mock, patch
 
 from mt5_platform.terminal.connection import (
@@ -43,12 +44,12 @@ from mt5_platform.terminal.window_state import (
 class _FakeProcess:
     pid = 456
 
-    def poll(self):
+    def poll(self) -> int | None:
         return None
 
 
 class _FakeMT5:
-    def __init__(self, *, connected=True, account=True, initialize=True, tick_age=0):
+    def __init__(self, *, connected: bool = True, account: bool = True, initialize: bool = True, tick_age: int | float = 0) -> None:
         self.initialize_result = initialize
         self.connected = connected
         self.account_present = account
@@ -59,15 +60,15 @@ class _FakeMT5:
         self.login = 123456
         self.server = "Broker-Demo"
 
-    def initialize(self, *args, **kwargs):
+    def initialize(self, *args: object, **kwargs: object) -> bool:
         self.initialize_calls.append((args, kwargs))
         self.terminal_path = kwargs.get("path")
         return self.initialize_result
 
-    def shutdown(self):
+    def shutdown(self) -> None:
         self.shutdown_calls += 1
 
-    def terminal_info(self):
+    def terminal_info(self) -> SimpleNamespace:
         return SimpleNamespace(
             connected=self.connected,
             path=str(Path(self.terminal_path).parent),
@@ -75,7 +76,7 @@ class _FakeMT5:
             company="Broker Ltd",
         )
 
-    def account_info(self):
+    def account_info(self) -> SimpleNamespace | None:
         if not self.account_present:
             return None
         return SimpleNamespace(
@@ -97,13 +98,13 @@ class _FakeMT5:
             trade_expert=False,
         )
 
-    def version(self):
+    def version(self) -> tuple[int, int, str]:
         return (500, 4600, "01 Jan 2027")
 
-    def last_error(self):
+    def last_error(self) -> tuple[int, str]:
         return (1, "success")
 
-    def symbol_info_tick(self, symbol):
+    def symbol_info_tick(self, symbol: str) -> SimpleNamespace:
         return SimpleNamespace(
             time=datetime.now(UTC).timestamp() - self.tick_age
         )
@@ -115,7 +116,7 @@ class LifecycleTests(unittest.TestCase):
         path.write_bytes(b"test executable")
         return path
 
-    def test_launch_starts_closed_terminal_and_returns_pid(self):
+    def test_launch_starts_closed_terminal_and_returns_pid(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             observations = iter(({}, {456: str(executable)}))
@@ -135,7 +136,7 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(Path(command[0]).resolve(), executable.resolve())
             self.assertEqual(command[1:], ["/portable"])
 
-    def test_launch_reuses_one_existing_instance_without_starting_another(self):
+    def test_launch_reuses_one_existing_instance_without_starting_another(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             starter = Mock()
@@ -151,7 +152,7 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(result.process_stamp, 654)
             starter.assert_not_called()
 
-    def test_launch_rejects_duplicate_processes_appearing_during_startup(self):
+    def test_launch_rejects_duplicate_processes_appearing_during_startup(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             observations = iter(
@@ -170,7 +171,7 @@ class LifecycleTests(unittest.TestCase):
                 launcher.launch(executable)
             self.assertEqual(caught.exception.key, "mt5.launch.ambiguous_instances")
 
-    def test_launch_rejects_ambiguous_existing_instances(self):
+    def test_launch_rejects_ambiguous_existing_instances(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             launcher = TerminalLauncher(
@@ -184,13 +185,13 @@ class LifecycleTests(unittest.TestCase):
                 launcher.launch(executable)
             self.assertEqual(caught.exception.key, "mt5.launch.ambiguous_instances")
 
-    def test_launch_rejects_missing_or_wrong_executable(self):
+    def test_launch_rejects_missing_or_wrong_executable(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             launcher = TerminalLauncher(Path(directory) / "locks")
             with self.assertRaises(TerminalLaunchError):
                 launcher.launch(Path(directory) / "not-mt5.exe")
 
-    def test_launch_rejects_process_that_exits_before_discovery(self):
+    def test_launch_rejects_process_that_exits_before_discovery(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             process = _FakeProcess()
@@ -205,14 +206,14 @@ class LifecycleTests(unittest.TestCase):
                 launcher.launch(executable)
             self.assertEqual(caught.exception.key, "mt5.launch.process_exited_early")
 
-    def test_launch_rejects_invalid_arguments(self):
+    def test_launch_rejects_invalid_arguments(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             launcher = TerminalLauncher(Path(directory) / "locks")
             with self.assertRaises(ValueError):
                 launcher.launch(executable, arguments=("bad\x00arg",))
 
-    def test_launch_lock_releases_and_can_be_reacquired(self):
+    def test_launch_lock_releases_and_can_be_reacquired(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             lock = LaunchLock(Path(directory) / "mt5.lock")
             lock.acquire()
@@ -221,7 +222,7 @@ class LifecycleTests(unittest.TestCase):
             with LaunchLock(Path(directory) / "mt5.lock"):
                 pass
 
-    def test_connection_snapshot_contains_authoritative_account_and_version(self):
+    def test_connection_snapshot_contains_authoritative_account_and_version(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             api = _FakeMT5()
@@ -251,7 +252,7 @@ class LifecycleTests(unittest.TestCase):
             adapter.shutdown()
             self.assertEqual(api.shutdown_calls, 1)
 
-    def test_account_identity_rejects_invalid_login_server_and_non_finite_amounts(self):
+    def test_account_identity_rejects_invalid_login_server_and_non_finite_amounts(self) -> None:
         with self.assertRaises(ValueError):
             AccountIdentity(0, "Broker-Demo")
         with self.assertRaises(ValueError):
@@ -259,7 +260,7 @@ class LifecycleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             AccountIdentity(123, "Broker-Demo", balance=float("inf"))
 
-    def test_connection_snapshot_enforces_utc_and_identity_invariants(self):
+    def test_connection_snapshot_enforces_utc_and_identity_invariants(self) -> None:
         valid = dict(
             observed_at=datetime.now(UTC),
             terminal_path=Path("C:/MT5/terminal64.exe"),
@@ -292,7 +293,7 @@ class LifecycleTests(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 ConnectionSnapshot(**(valid | changes))
 
-    def test_connection_marks_account_mismatch_without_claiming_verification(self):
+    def test_connection_marks_account_mismatch_without_claiming_verification(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             adapter = OfficialMetaTrader5Adapter(_FakeMT5())
@@ -306,7 +307,7 @@ class LifecycleTests(unittest.TestCase):
             self.assertFalse(snapshot.account_verified)
             adapter.shutdown()
 
-    def test_connection_keeps_data_freshness_separate_from_broker_connection(self):
+    def test_connection_keeps_data_freshness_separate_from_broker_connection(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             adapter = OfficialMetaTrader5Adapter(_FakeMT5(tick_age=900))
@@ -317,7 +318,7 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(snapshot.data_freshness, DataFreshness.STALE)
             adapter.shutdown()
 
-    def test_connection_rejects_market_tick_far_in_the_future(self):
+    def test_connection_rejects_market_tick_far_in_the_future(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             adapter = OfficialMetaTrader5Adapter(_FakeMT5(tick_age=-30))
@@ -331,7 +332,7 @@ class LifecycleTests(unittest.TestCase):
             self.assertFalse(snapshot.connection_ready)
             adapter.shutdown()
 
-    def test_connection_does_not_claim_connected_when_terminal_is_disconnected(self):
+    def test_connection_does_not_claim_connected_when_terminal_is_disconnected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             adapter = OfficialMetaTrader5Adapter(_FakeMT5(connected=False))
@@ -340,7 +341,7 @@ class LifecycleTests(unittest.TestCase):
             self.assertFalse(snapshot.account_verified)
             adapter.shutdown()
 
-    def test_connection_failure_reports_official_api_error(self):
+    def test_connection_failure_reports_official_api_error(self) -> None:
         with (
             tempfile.TemporaryDirectory() as directory,
             self.assertRaises(MT5ConnectionError) as caught,
@@ -350,7 +351,7 @@ class LifecycleTests(unittest.TestCase):
             OfficialMetaTrader5Adapter(api).connect(executable)
         self.assertEqual(caught.exception.key, "mt5.api.initialize_failed")
 
-    def test_connection_rejects_invalid_executable_path(self):
+    def test_connection_rejects_invalid_executable_path(self) -> None:
         with (
             tempfile.TemporaryDirectory() as directory,
             self.assertRaises(MT5ConnectionError),
@@ -359,7 +360,7 @@ class LifecycleTests(unittest.TestCase):
                 Path(directory) / "wrong.exe"
             )
 
-    def test_connection_rejects_second_initialize_until_shutdown(self):
+    def test_connection_rejects_second_initialize_until_shutdown(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             adapter = OfficialMetaTrader5Adapter(_FakeMT5())
@@ -369,7 +370,7 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(caught.exception.key, "mt5.api.already_initialized")
             adapter.shutdown()
 
-    def test_connection_handles_missing_account_as_terminal_ready(self):
+    def test_connection_handles_missing_account_as_terminal_ready(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             adapter = OfficialMetaTrader5Adapter(_FakeMT5(account=False))
@@ -379,7 +380,7 @@ class LifecycleTests(unittest.TestCase):
             self.assertFalse(snapshot.account_verified)
             adapter.shutdown()
 
-    def test_state_machine_tracks_disconnected_terminal_and_verified_account(self):
+    def test_state_machine_tracks_disconnected_terminal_and_verified_account(self) -> None:
         machine = ConnectionStateMachine()
         now = datetime.now(UTC)
         base = dict(
@@ -414,7 +415,7 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(machine.observe(verified), ConnectionState.CONNECTED)
         self.assertEqual(len(machine.history), 3)
 
-    def test_state_machine_distinguishes_ready_and_identity_mismatch(self):
+    def test_state_machine_distinguishes_ready_and_identity_mismatch(self) -> None:
         machine = ConnectionStateMachine()
         now = datetime.now(UTC)
         common = dict(
@@ -443,7 +444,7 @@ class LifecycleTests(unittest.TestCase):
         )
         self.assertEqual(machine.observe(mismatch), ConnectionState.DEGRADED)
 
-    def test_recovery_retries_only_when_policy_marks_error_retryable(self):
+    def test_recovery_retries_only_when_policy_marks_error_retryable(self) -> None:
         calls = []
         delays = []
         recovery = ConnectionRecovery(
@@ -454,7 +455,7 @@ class LifecycleTests(unittest.TestCase):
             jitter=lambda: 1.0,
         )
 
-        def reconnect():
+        def reconnect() -> str:
             calls.append(len(calls))
             if len(calls) < 3:
                 raise OSError("temporary")
@@ -468,11 +469,11 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(len(calls), 3)
         self.assertEqual(delays, [1.0, 2.0])
 
-    def test_recovery_stops_immediately_for_non_retryable_error(self):
+    def test_recovery_stops_immediately_for_non_retryable_error(self) -> None:
         calls = []
         recovery = ConnectionRecovery(sleep=lambda _delay: self.fail("must not sleep"))
 
-        def reconnect():
+        def reconnect() -> NoReturn:
             calls.append(1)
             raise ValueError("permanent")
 
@@ -480,7 +481,7 @@ class LifecycleTests(unittest.TestCase):
             recovery.run(reconnect, is_retryable=lambda _error: False)
         self.assertEqual(len(calls), 1)
 
-    def test_activation_maximizes_and_verifies_the_main_window(self):
+    def test_activation_maximizes_and_verifies_the_main_window(self) -> None:
         api = Mock()
         # ShowWindowAsync returns prior visibility, not operation success.
         api.ShowWindowAsync.return_value = False
@@ -507,7 +508,7 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(api.ShowWindowAsync.call_args_list[0].args, (10, 9))
         self.assertEqual(api.ShowWindowAsync.call_args_list[1].args, (10, 3))
 
-    def test_activation_refuses_not_responding_window(self):
+    def test_activation_refuses_not_responding_window(self) -> None:
         with (
             patch("mt5_platform.terminal.window_state._user32", return_value=Mock()),
             patch(
@@ -526,7 +527,7 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(caught.exception.key, "mt5.window.not_responding")
 
 
-    def test_connection_supervisor_requires_exact_expected_account_identity(self):
+    def test_connection_supervisor_requires_exact_expected_account_identity(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             api = _FakeMT5()
@@ -547,7 +548,7 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(machine.state, ConnectionState.CONNECTED)
             supervisor.close()
 
-    def test_connection_supervisor_fails_closed_on_account_mismatch(self):
+    def test_connection_supervisor_fails_closed_on_account_mismatch(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             adapter = OfficialMetaTrader5Adapter(_FakeMT5())
@@ -566,16 +567,16 @@ class LifecycleTests(unittest.TestCase):
                 supervisor.connect()
             self.assertEqual(machine.state, ConnectionState.FAILED)
 
-    def test_connection_supervisor_retries_only_explicit_transient_disconnects(self):
+    def test_connection_supervisor_retries_only_explicit_transient_disconnects(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
 
             class RecoversAfterOneAttempt(_FakeMT5):
-                def __init__(self):
+                def __init__(self) -> None:
                     super().__init__(connected=False)
                     self.reads = 0
 
-                def terminal_info(self):
+                def terminal_info(self) -> SimpleNamespace:
                     self.reads += 1
                     return SimpleNamespace(
                         connected=self.reads > 1,
@@ -607,7 +608,7 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(machine.state, ConnectionState.CONNECTED)
             supervisor.close()
 
-    def test_account_is_not_verified_without_both_expected_identity_fields(self):
+    def test_account_is_not_verified_without_both_expected_identity_fields(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             adapter = OfficialMetaTrader5Adapter(_FakeMT5())
@@ -617,7 +618,7 @@ class LifecycleTests(unittest.TestCase):
             adapter.shutdown()
 
 
-    def test_runtime_runs_launch_verify_and_window_activation_in_order(self):
+    def test_runtime_runs_launch_verify_and_window_activation_in_order(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             account = AccountIdentity(123456, "Broker-Demo", company="Broker Ltd")
@@ -667,7 +668,7 @@ class LifecycleTests(unittest.TestCase):
             controller.stop.assert_called_once()
             supervisor.close.assert_called_once()
 
-    def test_runtime_cleans_up_connection_when_window_activation_fails(self):
+    def test_runtime_cleans_up_connection_when_window_activation_fails(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             snapshot = ConnectionSnapshot(
@@ -711,7 +712,7 @@ class LifecycleTests(unittest.TestCase):
             supervisor.close.assert_called_once()
 
 
-    def test_monitor_detects_account_identity_change_without_reinitializing(self):
+    def test_monitor_detects_account_identity_change_without_reinitializing(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             api = _FakeMT5()
@@ -744,7 +745,7 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(len(api.initialize_calls), 1)
             supervisor.close()
 
-    def test_monitor_preflight_recovers_exited_process_before_api_poll(self):
+    def test_monitor_preflight_recovers_exited_process_before_api_poll(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             api = _FakeMT5()
@@ -779,7 +780,7 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(len(api.initialize_calls), 2)
             self.assertIsNotNone(initial)
 
-    def test_monitor_preflight_marks_unresponsive_window_degraded_without_restart(self):
+    def test_monitor_preflight_marks_unresponsive_window_degraded_without_restart(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             api = _FakeMT5()
@@ -816,7 +817,7 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(len(api.initialize_calls), 1)
             supervisor.close()
 
-    def test_monitor_does_not_infer_crash_when_process_inspection_is_unknown(self):
+    def test_monitor_does_not_infer_crash_when_process_inspection_is_unknown(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             api = _FakeMT5()
@@ -841,7 +842,7 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(machine.state, ConnectionState.CONNECTED)
             supervisor.close()
 
-    def test_monitor_start_stop_runs_periodic_observations(self):
+    def test_monitor_start_stop_runs_periodic_observations(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             api = _FakeMT5()
@@ -870,7 +871,7 @@ class LifecycleTests(unittest.TestCase):
             self.assertFalse(monitor._thread)
             supervisor.close()
 
-    def test_monitor_rejects_duplicate_start(self):
+    def test_monitor_rejects_duplicate_start(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             adapter = OfficialMetaTrader5Adapter(_FakeMT5())
@@ -893,16 +894,16 @@ class LifecycleTests(unittest.TestCase):
             supervisor.close()
 
 
-    def test_monitor_recovers_broker_disconnect_with_bounded_supervisor_policy(self):
+    def test_monitor_recovers_broker_disconnect_with_bounded_supervisor_policy(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
 
             class DisconnectsForOneObservation(_FakeMT5):
-                def __init__(self):
+                def __init__(self) -> None:
                     super().__init__()
                     self.reads = 0
 
-                def terminal_info(self):
+                def terminal_info(self) -> SimpleNamespace:
                     self.reads += 1
                     return SimpleNamespace(
                         connected=self.reads != 2,
@@ -937,7 +938,7 @@ class LifecycleTests(unittest.TestCase):
             supervisor.close()
 
 
-    def test_runtime_recovery_reuses_launcher_and_reactivates_verified_window(self):
+    def test_runtime_recovery_reuses_launcher_and_reactivates_verified_window(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             snapshot = ConnectionSnapshot(
@@ -1005,7 +1006,7 @@ class LifecycleTests(unittest.TestCase):
             runtime.close()
             second_controller.stop.assert_called_once()
 
-    def test_runtime_wires_monitor_recovery_to_full_runtime_recovery(self):
+    def test_runtime_wires_monitor_recovery_to_full_runtime_recovery(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             snapshot = ConnectionSnapshot(
@@ -1064,7 +1065,7 @@ class LifecycleTests(unittest.TestCase):
                 runtime.close()
                 monitor.stop.assert_called_once()
 
-    def test_runtime_rejects_recovery_before_start(self):
+    def test_runtime_rejects_recovery_before_start(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             runtime = TerminalRuntime(

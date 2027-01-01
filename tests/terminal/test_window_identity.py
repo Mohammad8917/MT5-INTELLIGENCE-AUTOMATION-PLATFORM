@@ -9,14 +9,14 @@ from mt5_platform.terminal import windows as terminal_windows
 
 
 class WindowIdentityTests(unittest.TestCase):
-    def test_native_process_creation_stamp_is_stable(self):
+    def test_native_process_creation_stamp_is_stable(self) -> None:
         first = identity.processes.process_stamp(os.getpid())
         if os.name == "nt":
             self.assertIsInstance(first, int)
             self.assertEqual(identity.processes.process_stamp(os.getpid()), first)
         self.assertIsNone(identity.processes.process_stamp(0))
 
-    def setUp(self):
+    def setUp(self) -> None:
         self.old, self.new = "C:/MT5/old/terminal64.exe", "C:/MT5/new/terminal64.exe"
         self.rows = [
             identity.Window(
@@ -33,19 +33,24 @@ class WindowIdentityTests(unittest.TestCase):
             identity._missing.clear()
         self.addCleanup(identity._launches.clear)
 
-    def select(self, login=None, server="Broker-Demo", **kwargs):
+    def select(
+        self,
+        login: int | None = None,
+        server: str = "Broker-Demo",
+        **kwargs: object,
+    ) -> list[tuple[int, int, bool, bool]]:
         return identity.select_windows(
             self.new, login, server, rows=self.rows, executables=self.aliases, **kwargs
         )
 
-    def test_account_title_finds_new_terminal_despite_wrong_executable_path(self):
+    def test_account_title_finds_new_terminal_despite_wrong_executable_path(self) -> None:
         self.assertEqual(
             self.select(222), [(202, 20, True, False), (203, 20, True, True)]
         )
         self.assertEqual(self.select(22), [])  # exact login, not a substring
         self.assertEqual(self.select(222, "Other-Demo"), [])
 
-    def test_server_delimiters_include_demo_colon_but_never_a_longer_server(self):
+    def test_server_delimiters_include_demo_colon_but_never_a_longer_server(self) -> None:
         titles = (
             "53182812 - ICMarketsSC-Demo: Tài khoản Demo - Hedge - Raw Trading Ltd",
             "53182812 - ICMarketsSC-Demo [Demo Account]",
@@ -112,7 +117,7 @@ class WindowIdentityTests(unittest.TestCase):
 
     def test_unique_path_fallback_accepts_unnumbered_title_but_refuses_another_account(
         self,
-    ):
+    ) -> None:
         rows = [
             identity.Window(202, 20, True, False, "MetaTrader 5", identity.MAIN_CLASS)
         ]
@@ -137,7 +142,7 @@ class WindowIdentityTests(unittest.TestCase):
                 executables={20: self.new, 30: self.new},
             )
 
-    def test_missing_window_logs_once_per_state_with_account_and_candidates(self):
+    def test_missing_window_logs_once_per_state_with_account_and_candidates(self) -> None:
         with patch.object(identity, "logger") as logger:
             self.assertEqual(self.select(999), [])
             self.assertEqual(self.select(999), [])
@@ -152,7 +157,7 @@ class WindowIdentityTests(unittest.TestCase):
 
     def test_attach_existing_keeps_verified_pid_across_title_changes_and_rejects_reuse(
         self,
-    ):
+    ) -> None:
         self.rows[1] = identity.Window(
             202,
             20,
@@ -191,7 +196,7 @@ class WindowIdentityTests(unittest.TestCase):
             stamp.return_value = 456
             self.assertEqual(controller.matching_windows(), [])
 
-    def test_worker_reported_path_can_attach_one_unnumbered_existing_terminal(self):
+    def test_worker_reported_path_can_attach_one_unnumbered_existing_terminal(self) -> None:
         rows = [
             identity.Window(202, 20, True, False, "MetaTrader 5", identity.MAIN_CLASS)
         ]
@@ -207,7 +212,7 @@ class WindowIdentityTests(unittest.TestCase):
             )
             self.assertEqual(attached.pid, 20)
 
-    def test_owned_app_pid_is_rejected_when_account_title_mismatches(self):
+    def test_owned_app_pid_is_rejected_when_account_title_mismatches(self) -> None:
         process = Mock(pid=20)
         process.poll.return_value = None
         identity.remember_launch(self.new, process)
@@ -216,7 +221,7 @@ class WindowIdentityTests(unittest.TestCase):
         self.assertEqual(self.select(222)[0][1], 20)  # title, not stale PID
         self.assertIsNone(identity.launched_pid(self.new))
 
-    def test_duplicate_logins_or_path_matches_are_refused(self):
+    def test_duplicate_logins_or_path_matches_are_refused(self) -> None:
         self.rows.append(
             identity.Window(
                 303,
@@ -232,13 +237,13 @@ class WindowIdentityTests(unittest.TestCase):
         with self.assertRaises(identity.WindowIdentityError):
             identity.select_windows(self.old, rows=self.rows, executables=self.aliases)
 
-    def test_non_mt5_window_with_same_title_never_matches(self):
+    def test_non_mt5_window_with_same_title_never_matches(self) -> None:
         self.rows = [
             identity.Window(500, 50, True, False, "222 - Broker-Demo", "SomeOtherApp")
         ]
         self.assertEqual(self.select(222), [])
 
-    def test_hide_missing_window_raises_instead_of_reporting_success(self):
+    def test_hide_missing_window_raises_instead_of_reporting_success(self) -> None:
         controller = terminal_windows.TerminalWindows(self.new)
         controller.identify(999, "Broker-Demo")
         with patch.object(
@@ -254,7 +259,7 @@ class WindowIdentityTests(unittest.TestCase):
             self.assertFalse(controller.hidden)
             api.assert_not_called()
 
-    def test_zero_hide_result_only_succeeds_if_the_matched_main_is_already_hidden(self):
+    def test_zero_hide_result_only_succeeds_if_the_matched_main_is_already_hidden(self) -> None:
         controller = terminal_windows.TerminalWindows(self.new)
         with patch.object(controller, "current_pids", return_value={20}), patch.object(
             controller, "_apply", return_value=0

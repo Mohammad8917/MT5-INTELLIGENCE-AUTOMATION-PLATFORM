@@ -38,7 +38,7 @@ interval_seconds = 3
 auto_recover = true
 """
 
-    def test_loads_complete_toml_and_resolves_executable_path(self):
+    def test_loads_complete_toml_and_resolves_executable_path(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             executable = root / "terminal64.exe"
@@ -55,7 +55,7 @@ auto_recover = true
         self.assertTrue(config.auto_recover)
         self.assertFalse(config.portable)
 
-    def test_relative_executable_path_is_resolved_from_config_directory(self):
+    def test_relative_executable_path_is_resolved_from_config_directory(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             executable = root / "terminal64.exe"
@@ -68,7 +68,7 @@ auto_recover = true
             )
         self.assertEqual(config.executable, executable.resolve())
 
-    def test_environment_overrides_support_string_booleans_and_numbers(self):
+    def test_environment_overrides_support_string_booleans_and_numbers(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             executable = root / "terminal64.exe"
@@ -95,7 +95,7 @@ auto_recover = true
         self.assertTrue(config.portable)
         self.assertFalse(config.auto_recover)
 
-    def test_rejects_unknown_sections_and_keys(self):
+    def test_rejects_unknown_sections_and_keys(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             executable = root / "terminal64.exe"
@@ -113,7 +113,7 @@ auto_recover = true
                     self._write_config(root, text), environ={}
                 )
 
-    def test_rejects_missing_required_values_and_invalid_types(self):
+    def test_rejects_missing_required_values_and_invalid_types(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             executable = root / "terminal64.exe"
@@ -147,7 +147,7 @@ auto_recover = true
                     environ={"MT5_MAX_TICK_AGE_SECONDS": "NaN"},
                 )
 
-    def test_rejects_non_table_sections_and_unknown_top_level_keys(self):
+    def test_rejects_non_table_sections_and_unknown_top_level_keys(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             path = self._write_config(root, 'terminal = "not-a-table"')
@@ -160,7 +160,7 @@ auto_recover = true
             with self.assertRaises(ValueError):
                 TerminalConfig.from_toml(path, environ={})
 
-    def test_direct_configuration_validation_rejects_invalid_values(self):
+    def test_direct_configuration_validation_rejects_invalid_values(self) -> None:
         valid = {
             "executable": Path("C:/MT5/terminal64.exe"),
             "expected_login": 123,
@@ -188,7 +188,7 @@ auto_recover = true
             ):
                 TerminalConfig(**(valid | changes))
 
-    def test_runtime_factory_wires_config_to_launcher_and_supervisor(self):
+    def test_runtime_factory_wires_config_to_launcher_and_supervisor(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             executable = root / "terminal64.exe"

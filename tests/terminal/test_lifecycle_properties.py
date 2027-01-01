@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+import unittest
 from datetime import timedelta
 from string import ascii_letters
 
 from hypothesis import settings, strategies as st
-from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
+from hypothesis.stateful import (
+    RuleBasedStateMachine,
+    invariant,
+    rule,
+    run_state_machine_as_test,
+)
 
 from mt5_platform.terminal.lifecycle import (
     InvalidLifecycleTransition,
@@ -55,9 +61,13 @@ class _TerminalLifecycleProperties(RuleBasedStateMachine):
             assert self.machine.state is TerminalLifecycleState.SELECTED
 
 
-TestTerminalLifecycleProperties = _TerminalLifecycleProperties.TestCase
-TestTerminalLifecycleProperties.settings = settings(
-    max_examples=50,
-    stateful_step_count=50,
-    deadline=None,
-)
+class TestTerminalLifecycleProperties(unittest.TestCase):
+    def test_generated_transition_sequences_preserve_invariants(self) -> None:
+        run_state_machine_as_test(
+            _TerminalLifecycleProperties,
+            settings=settings(
+                max_examples=50,
+                stateful_step_count=50,
+                deadline=None,
+            ),
+        )

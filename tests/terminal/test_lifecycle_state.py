@@ -12,7 +12,7 @@ from mt5_platform.terminal.lifecycle import (
 
 
 class TerminalLifecycleStateMachineTests(unittest.TestCase):
-    def test_full_start_recovery_and_stop_sequence_is_audited(self):
+    def test_full_start_recovery_and_stop_sequence_is_audited(self) -> None:
         machine = TerminalLifecycleStateMachine(TerminalLifecycleState.DISCOVERED)
         sequence = (
             TerminalLifecycleState.SELECTED,
@@ -42,7 +42,7 @@ class TerminalLifecycleStateMachineTests(unittest.TestCase):
             )
         )
 
-    def test_repeated_state_is_a_noop_and_blank_reason_is_rejected(self):
+    def test_repeated_state_is_a_noop_and_blank_reason_is_rejected(self) -> None:
         machine = TerminalLifecycleStateMachine()
         self.assertIs(
             machine.transition(TerminalLifecycleState.SELECTED, "already selected"),
@@ -52,12 +52,12 @@ class TerminalLifecycleStateMachineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             machine.transition(TerminalLifecycleState.SELECTED, " ")
 
-    def test_invalid_transition_is_rejected(self):
+    def test_invalid_transition_is_rejected(self) -> None:
         machine = TerminalLifecycleStateMachine()
         with self.assertRaises(InvalidLifecycleTransition):
             machine.transition(TerminalLifecycleState.CONNECTED, "skip launch")
 
-    def test_failure_and_stop_are_idempotent(self):
+    def test_failure_and_stop_are_idempotent(self) -> None:
         machine = TerminalLifecycleStateMachine()
         machine.fail("launch failed")
         self.assertEqual(machine.state, TerminalLifecycleState.FAILED)
@@ -71,7 +71,7 @@ class TerminalLifecycleStateMachineTests(unittest.TestCase):
             [TerminalLifecycleState.FAILED, TerminalLifecycleState.STOPPED],
         )
 
-    def test_transition_history_is_bounded(self):
+    def test_transition_history_is_bounded(self) -> None:
         machine = TerminalLifecycleStateMachine()
         machine.transition(TerminalLifecycleState.LAUNCHING, "start")
         machine.transition(TerminalLifecycleState.PROCESS_STARTED, "pid")

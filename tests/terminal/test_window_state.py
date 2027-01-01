@@ -42,7 +42,7 @@ class WindowStateTests(unittest.TestCase):
         api.GetForegroundWindow.return_value = foreground
         return api
 
-    def test_inspect_window_verifies_owner_pid_and_visible_foreground_state(self):
+    def test_inspect_window_verifies_owner_pid_and_visible_foreground_state(self) -> None:
         api = self._api()
         with patch(
             "mt5_platform.terminal.window_state._user32", return_value=api
@@ -53,7 +53,7 @@ class WindowStateTests(unittest.TestCase):
         self.assertTrue(result.foreground)
         self.assertTrue(result.responsive)
 
-    def test_inspect_window_distinguishes_hidden_and_minimized_states(self):
+    def test_inspect_window_distinguishes_hidden_and_minimized_states(self) -> None:
         for visible, iconic, expected in (
             (False, False, WindowState.HIDDEN),
             (True, True, WindowState.MINIMIZED),
@@ -66,7 +66,7 @@ class WindowStateTests(unittest.TestCase):
             self.assertEqual(result.state, expected)
             self.assertTrue(result.responsive)
 
-    def test_inspect_window_rejects_wrong_owner_pid(self):
+    def test_inspect_window_rejects_wrong_owner_pid(self) -> None:
         api = self._api(owner_pid=999)
         with patch(
             "mt5_platform.terminal.window_state._user32", return_value=api
@@ -76,7 +76,7 @@ class WindowStateTests(unittest.TestCase):
         self.assertFalse(result.responsive)
         api.SendMessageTimeoutW.assert_not_called()
 
-    def test_inspect_window_distinguishes_timeout_from_other_win32_failure(self):
+    def test_inspect_window_distinguishes_timeout_from_other_win32_failure(self) -> None:
         for error, expected in (
             (1460, WindowState.NOT_RESPONDING),
             (5, WindowState.UNKNOWN),
@@ -95,7 +95,7 @@ class WindowStateTests(unittest.TestCase):
                 result = inspect_window(100, 123)
             self.assertEqual(result.state, expected)
 
-    def test_inspect_window_invalid_handle_uses_process_liveness_without_guessing(self):
+    def test_inspect_window_invalid_handle_uses_process_liveness_without_guessing(self) -> None:
         api = self._api()
         api.IsWindow.return_value = False
         for alive, expected in (
@@ -116,7 +116,7 @@ class WindowStateTests(unittest.TestCase):
                 result = inspect_window(100, 123)
             self.assertEqual(result.state, expected)
 
-    def test_inspect_window_rejects_invalid_arguments(self):
+    def test_inspect_window_rejects_invalid_arguments(self) -> None:
         with self.assertRaises(ValueError):
             inspect_window(0, 123)
         with self.assertRaises(ValueError):
@@ -124,7 +124,7 @@ class WindowStateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             inspect_window(100, 123, timeout_ms=0)
 
-    def test_inspect_terminal_rejects_non_windows_platform(self):
+    def test_inspect_terminal_rejects_non_windows_platform(self) -> None:
         with (
             patch("mt5_platform.terminal.window_state.os.name", "posix"),
             self.assertRaises(WindowControlError) as caught,
@@ -134,7 +134,7 @@ class WindowStateTests(unittest.TestCase):
             inspect_terminal(Path("C:/MT5/terminal64.exe"))
         self.assertEqual(caught.exception.key, "mt5.window.unsupported")
 
-    def test_activate_and_maximize_requires_one_exact_main_window(self):
+    def test_activate_and_maximize_requires_one_exact_main_window(self) -> None:
         path = Path("C:/MT5/terminal64.exe")
         with (
             patch("mt5_platform.terminal.window_state._user32", return_value=Mock()),
@@ -154,7 +154,7 @@ class WindowStateTests(unittest.TestCase):
             activate_and_maximize(path)
         self.assertEqual(caught.exception.key, "mt5.window.ambiguous")
 
-    def test_activate_and_maximize_rejects_unresponsive_or_unverified_window(self):
+    def test_activate_and_maximize_rejects_unresponsive_or_unverified_window(self) -> None:
         path = Path("C:/MT5/terminal64.exe")
         for state, key in (
             (WindowState.NOT_RESPONDING, "mt5.window.not_responding"),
@@ -176,7 +176,7 @@ class WindowStateTests(unittest.TestCase):
                 activate_and_maximize(path)
             self.assertEqual(caught.exception.key, key)
 
-    def test_activate_and_maximize_verifies_restore_maximize_and_foreground(self):
+    def test_activate_and_maximize_verifies_restore_maximize_and_foreground(self) -> None:
         api = self._api()
         before = WindowObservation(1, 2, WindowState.MINIMIZED, False, False)
         after = WindowObservation(1, 2, WindowState.VISIBLE, True, True)
@@ -203,7 +203,7 @@ class WindowStateTests(unittest.TestCase):
         )
         api.SetForegroundWindow.assert_called_once_with(1)
 
-    def test_activate_and_maximize_reports_maximize_and_activation_failures_separately(self):
+    def test_activate_and_maximize_reports_maximize_and_activation_failures_separately(self) -> None:
         path = Path("C:/MT5/terminal64.exe")
         for final, key in (
             (
@@ -235,11 +235,11 @@ class WindowStateTests(unittest.TestCase):
                 )
             self.assertEqual(caught.exception.key, key)
 
-    def test_activate_and_maximize_rejects_non_positive_timeout(self):
+    def test_activate_and_maximize_rejects_non_positive_timeout(self) -> None:
         with self.assertRaises(ValueError):
             activate_and_maximize(Path("C:/MT5/terminal64.exe"), timeout_seconds=0)
 
-    def test_process_alive_returns_unknown_when_open_process_is_denied(self):
+    def test_process_alive_returns_unknown_when_open_process_is_denied(self) -> None:
         api = Mock()
         api.OpenProcess.return_value = None
         with patch(
@@ -248,7 +248,7 @@ class WindowStateTests(unittest.TestCase):
             self.assertIsNone(_process_alive(123))
         api.CloseHandle.assert_not_called()
 
-    def test_process_alive_distinguishes_running_exited_and_unknown(self):
+    def test_process_alive_distinguishes_running_exited_and_unknown(self) -> None:
         api = Mock()
         api.OpenProcess.return_value = 456
         for wait_result, expected in (
@@ -263,7 +263,7 @@ class WindowStateTests(unittest.TestCase):
                 self.assertIs(_process_alive(123), expected)
         self.assertEqual(api.CloseHandle.call_count, 3)
 
-    def test_inspect_terminal_status_verifies_process_creation_stamp(self):
+    def test_inspect_terminal_status_verifies_process_creation_stamp(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = Path(directory) / "terminal64.exe"
             executable.write_bytes(b"terminal")
@@ -288,7 +288,7 @@ class WindowStateTests(unittest.TestCase):
             self.assertTrue(result.process_identity_verified)
             self.assertFalse(result.windows)
 
-    def test_inspect_terminal_status_rejects_pid_reuse_and_preserves_unknown(self):
+    def test_inspect_terminal_status_rejects_pid_reuse_and_preserves_unknown(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = Path(directory) / "terminal64.exe"
             executable.write_bytes(b"terminal")
@@ -324,7 +324,7 @@ class WindowStateTests(unittest.TestCase):
                 )
                 self.assertEqual(result.windows, ())
 
-    def test_inspect_terminal_status_handles_known_pids_without_creation_stamps(self):
+    def test_inspect_terminal_status_handles_known_pids_without_creation_stamps(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = Path(directory) / "terminal64.exe"
             executable.write_bytes(b"terminal")
@@ -347,7 +347,7 @@ class WindowStateTests(unittest.TestCase):
             self.assertIsNone(result.process_identity_verified)
             self.assertEqual(len(result.windows), 1)
 
-    def test_terminal_observation_crash_property_is_tristate(self):
+    def test_terminal_observation_crash_property_is_tristate(self) -> None:
         path = Path("C:/MT5/terminal64.exe")
         self.assertTrue(TerminalObservation(path, (), (), False).crashed_or_exited)
         self.assertFalse(TerminalObservation(path, (1,), (), True).crashed_or_exited)

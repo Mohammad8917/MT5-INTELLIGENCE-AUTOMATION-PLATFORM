@@ -99,13 +99,13 @@ class DiscoveryTests(unittest.TestCase):
         executable.write_bytes(b"terminal")
         return executable
 
-    def test_mt5_name_filter_excludes_mt4_and_unrelated_products(self):
+    def test_mt5_name_filter_excludes_mt4_and_unrelated_products(self) -> None:
         self.assertTrue(is_metatrader5_name("MetaTrader 5"))
         self.assertTrue(is_metatrader5_name("Broker MetaTrader Terminal"))
         self.assertFalse(is_metatrader5_name("MetaTrader 4"))
         self.assertFalse(is_metatrader5_name("Trading Terminal"))
 
-    def test_resolve_entry_folder_uses_install_location_then_icon_and_uninstaller(self):
+    def test_resolve_entry_folder_uses_install_location_then_icon_and_uninstaller(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             executable = self._install(root)
@@ -125,7 +125,7 @@ class DiscoveryTests(unittest.TestCase):
             self.assertEqual(uninstall_folder, executable.parent)
             self.assertTrue(uninstall_found)
 
-    def test_resolve_entry_folder_reports_missing_executable(self):
+    def test_resolve_entry_folder_reports_missing_executable(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             missing = Path(directory) / "missing"
             folder, found = resolve_entry_folder({"InstallLocation": str(missing)})
@@ -133,7 +133,7 @@ class DiscoveryTests(unittest.TestCase):
             self.assertFalse(found)
             self.assertEqual(resolve_entry_folder({}), (None, False))
 
-    def test_registry_installations_separates_valid_stale_and_mt4_entries(self):
+    def test_registry_installations_separates_valid_stale_and_mt4_entries(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._install(Path(directory))
             entries = [
@@ -160,7 +160,7 @@ class DiscoveryTests(unittest.TestCase):
             self.assertTrue(installations[1].stale)
             self.assertEqual(installations[1].registry_key, "stale")
 
-    def test_read_uninstall_entries_reads_both_registry_views(self):
+    def test_read_uninstall_entries_reads_both_registry_views(self) -> None:
         fake = _FakeWinreg()
         with patch.dict("sys.modules", {"winreg": fake}):
             entries = read_uninstall_entries()
@@ -168,7 +168,7 @@ class DiscoveryTests(unittest.TestCase):
         self.assertTrue(any("view-64" in item["_key"] for item in entries))
         self.assertTrue(any("view-32" in item["_key"] for item in entries))
 
-    def test_read_uninstall_entries_is_empty_when_registry_api_is_unavailable(self):
+    def test_read_uninstall_entries_is_empty_when_registry_api_is_unavailable(self) -> None:
         original_import = builtins.__import__
 
         def import_without_winreg(name: str, *args: object, **kwargs: object) -> object:
@@ -179,7 +179,7 @@ class DiscoveryTests(unittest.TestCase):
         with patch("builtins.__import__", side_effect=import_without_winreg):
             self.assertEqual(read_uninstall_entries(), [])
 
-    def test_program_folders_and_terminal_data_root_use_supplied_environment(self):
+    def test_program_folders_and_terminal_data_root_use_supplied_environment(self) -> None:
         folders = program_folders(
             {
                 "ProgramFiles": "C:/Program Files",
@@ -202,7 +202,7 @@ class DiscoveryTests(unittest.TestCase):
         )
         self.assertIsNone(terminal_data_root({}))
 
-    def test_scan_folder_installs_finds_direct_and_first_level_installations(self):
+    def test_scan_folder_installs_finds_direct_and_first_level_installations(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             direct = self._install(root, "Direct")
@@ -217,7 +217,7 @@ class DiscoveryTests(unittest.TestCase):
             )
             self.assertEqual(len(scan_folder_installs([direct, direct.parent])), 1)
 
-    def test_origin_reader_supports_utf16_utf8_and_invalid_content(self):
+    def test_origin_reader_supports_utf16_utf8_and_invalid_content(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
             (folder / "origin.txt").write_text("C:/MT5", encoding="utf-16")
@@ -228,7 +228,7 @@ class DiscoveryTests(unittest.TestCase):
             self.assertIsNone(read_origin(folder))
             self.assertIsNone(read_origin(folder / "missing"))
 
-    def test_scan_data_folders_filters_hash_directories_and_requires_origin(self):
+    def test_scan_data_folders_filters_hash_directories_and_requires_origin(self) -> None:
         self.assertIsNotNone(DATA_HASH.fullmatch("0123456789ABCDEF0123456789ABCDEF"))
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -243,7 +243,7 @@ class DiscoveryTests(unittest.TestCase):
             self.assertEqual(scan_data_folders(None), [])
             self.assertEqual(scan_data_folders(root / "missing"), [])
 
-    def test_folder_size_counts_files_and_ignores_missing_or_non_directory_paths(self):
+    def test_folder_size_counts_files_and_ignores_missing_or_non_directory_paths(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             folder = root / "data"
@@ -256,7 +256,7 @@ class DiscoveryTests(unittest.TestCase):
             self.assertIsNone(folder_size(root / "missing"))
             self.assertIsNone(folder_size(folder / "a.bin"))
 
-    def test_select_installation_requires_one_valid_candidate(self):
+    def test_select_installation_requires_one_valid_candidate(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             first = self._install(root, "First")
@@ -292,7 +292,7 @@ class DiscoveryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 select_installation(items, selected_id=" ")
 
-    def test_discover_merges_registry_folder_configuration_process_and_data_sources(self):
+    def test_discover_merges_registry_folder_configuration_process_and_data_sources(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             executable = self._install(root / "Program Files", "Broker MT5")
@@ -341,7 +341,7 @@ class DiscoveryTests(unittest.TestCase):
             self.assertGreater(portable.size, 0)
             self.assertEqual(stale.registry_key, "stale-key")
 
-    def test_runtime_factory_records_discovery_and_explicit_selection(self):
+    def test_runtime_factory_records_discovery_and_explicit_selection(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             executable = self._install(root)
@@ -372,7 +372,7 @@ class DiscoveryTests(unittest.TestCase):
             runtime.close()
             self.assertEqual(runtime.lifecycle.state, TerminalLifecycleState.STOPPED)
 
-    def test_runtime_factory_refuses_ambiguous_discovery(self):
+    def test_runtime_factory_refuses_ambiguous_discovery(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             first = self._install(root, "First")
@@ -396,7 +396,7 @@ class DiscoveryTests(unittest.TestCase):
                     monitor_enabled=False,
                 )
 
-    def test_discover_keeps_unmatched_data_folder_as_orphan(self):
+    def test_discover_keeps_unmatched_data_folder_as_orphan(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             app_data = root / "App"
