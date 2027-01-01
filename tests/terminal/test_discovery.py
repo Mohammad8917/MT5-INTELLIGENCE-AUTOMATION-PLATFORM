@@ -397,7 +397,12 @@ class DiscoveryTests(unittest.TestCase):
                 return_value=[installation],
             ):
                 runtime = TerminalRuntime.from_discovery(
-                    [instance], root, Mock(), supervisor, selected_id="portable", monitor_enabled=False
+                    [instance],
+                    root,
+                    Mock(),
+                    supervisor,
+                    selected_id="portable",
+                    monitor_enabled=False,
                 )
             self.assertTrue(runtime.portable)
             runtime.close()
@@ -407,8 +412,12 @@ class DiscoveryTests(unittest.TestCase):
             root = Path(directory)
             executable = self._install(root, "Shared")
             instances = [
-                TerminalInstance("demo", "Demo", str(executable), login=123456, server="Broker-Demo"),
-                TerminalInstance("live", "Live", str(executable), login=654321, server="Broker-Live"),
+                TerminalInstance(
+                    "demo", "Demo", str(executable), login=123456, server="Broker-Demo"
+                ),
+                TerminalInstance(
+                    "live", "Live", str(executable), login=654321, server="Broker-Live"
+                ),
             ]
             installation = Installation(
                 name="Shared",
@@ -425,7 +434,9 @@ class DiscoveryTests(unittest.TestCase):
                 patch("mt5_platform.terminal.runtime.discover", return_value=[installation]),
                 self.assertRaisesRegex(InstallationSelectionError, "configured_instance_ambiguous"),
             ):
-                TerminalRuntime.from_discovery(instances, root, Mock(), supervisor, monitor_enabled=False)
+                TerminalRuntime.from_discovery(
+                    instances, root, Mock(), supervisor, monitor_enabled=False
+                )
 
     def test_runtime_factory_rejects_supervisor_target_mismatch(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

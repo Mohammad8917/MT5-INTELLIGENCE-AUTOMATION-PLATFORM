@@ -238,9 +238,7 @@ def select_windows(
     # or its title contradicts the requested account, fail closed: do not fall
     # through to another process merely because its title looks familiar.
     if launched is not None:
-        selected = [
-            w for w in mains if w.pid == launched and _safe_title(w.title, login, server)
-        ]
+        selected = [w for w in mains if w.pid == launched and _safe_title(w.title, login, server)]
         if not selected:
             _not_found(path, login, server, mains)
             return []

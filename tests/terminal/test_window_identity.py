@@ -122,9 +122,9 @@ class WindowIdentityTests(unittest.TestCase):
             )
         ]
         self.assertEqual(
-            identity.select_windows(self.new, 222, "Exness-MT5Real18", rows=rows, executables={20: self.new})[
-                0
-            ][1],
+            identity.select_windows(
+                self.new, 222, "Exness-MT5Real18", rows=rows, executables={20: self.new}
+            )[0][1],
             20,
         )
 
@@ -178,7 +178,9 @@ class WindowIdentityTests(unittest.TestCase):
         controller.identify(222, "Broker-Demo")
         with (
             patch.object(identity, "enumerate_windows", side_effect=lambda: self.rows),
-            patch.object(identity.processes, "running_executables", return_value=self.correct_paths),
+            patch.object(
+                identity.processes, "running_executables", return_value=self.correct_paths
+            ),
             patch.object(identity.processes, "process_stamp", return_value=123) as stamp,
         ):
             controller.attach("C:/MT5/new")

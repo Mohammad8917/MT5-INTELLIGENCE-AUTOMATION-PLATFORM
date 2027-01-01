@@ -223,7 +223,9 @@ class TerminalRuntime:
         elif configured_instances:
             selected_instance = configured_instances[0]
 
-        if processes.normalize(supervisor.terminal_path) != processes.normalize(selected.terminal_path):
+        if processes.normalize(supervisor.terminal_path) != processes.normalize(
+            selected.terminal_path
+        ):
             raise InstallationSelectionError("mt5.discovery.supervisor_path_mismatch")
         if selected_instance is not None and selected_instance.login is not None:
             if (

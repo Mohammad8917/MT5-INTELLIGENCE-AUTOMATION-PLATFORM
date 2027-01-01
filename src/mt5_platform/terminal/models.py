@@ -39,14 +39,10 @@ class TerminalInstance:
         if not isinstance(self.portable, bool):
             raise ValueError("terminal instance portable must be a boolean")
         if self.login is not None and (
-            isinstance(self.login, bool)
-            or not isinstance(self.login, int)
-            or self.login <= 0
+            isinstance(self.login, bool) or not isinstance(self.login, int) or self.login <= 0
         ):
             raise ValueError("terminal instance login must be a positive integer")
-        if self.login is not None and (
-            not isinstance(self.server, str) or not self.server.strip()
-        ):
+        if self.login is not None and (not isinstance(self.server, str) or not self.server.strip()):
             raise ValueError("terminal instance server is required when login is set")
         if self.login is None and not isinstance(self.server, str):
             raise ValueError("terminal instance server must be a string")
