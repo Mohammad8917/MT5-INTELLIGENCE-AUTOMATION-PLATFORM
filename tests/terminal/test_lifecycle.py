@@ -248,6 +248,47 @@ class LifecycleTests(unittest.TestCase):
             adapter.shutdown()
             self.assertEqual(api.shutdown_calls, 1)
 
+    def test_account_identity_rejects_invalid_login_server_and_non_finite_amounts(self):
+        with self.assertRaises(ValueError):
+            AccountIdentity(0, "Broker-Demo")
+        with self.assertRaises(ValueError):
+            AccountIdentity(123, " ")
+        with self.assertRaises(ValueError):
+            AccountIdentity(123, "Broker-Demo", balance=float("inf"))
+
+    def test_connection_snapshot_enforces_utc_and_identity_invariants(self):
+        valid = dict(
+            observed_at=datetime.now(UTC),
+            terminal_path=Path("C:/MT5/terminal64.exe"),
+            terminal_version=TerminalVersion(500, 0, 4600),
+            terminal_connected=True,
+            account=AccountIdentity(123, "Broker-Demo", company="Broker Ltd"),
+            expected_login=123,
+            expected_server="Broker-Demo",
+            expected_broker="Broker Ltd",
+            account_matches=True,
+            data_freshness=DataFreshness.FRESH,
+            tick_time_utc=datetime.now(UTC),
+            last_error=None,
+            observed_terminal_path=Path("C:/MT5"),
+            terminal_path_matches=True,
+            terminal_build_matches=True,
+            terminal_broker_matches=True,
+            terminal_responsive=True,
+        )
+        ConnectionSnapshot(**valid)
+        invalid_cases = (
+            {"observed_at": datetime.now()},
+            {"tick_time_utc": datetime.now()},
+            {"expected_broker": None},
+            {"observed_terminal_path": None},
+            {"terminal_version": None},
+            {"tick_time_utc": None},
+        )
+        for changes in invalid_cases:
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                ConnectionSnapshot(**(valid | changes))
+
     def test_connection_marks_account_mismatch_without_claiming_verification(self):
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
