@@ -28,3 +28,11 @@ build/
 /data/
 *.sqlite3
 *.db
+
+# Generated supply-chain and local test artifacts
+/sbom-*.cdx.json
+/licenses.md
+*.log
+.uv-cache/
+.tox/
+.nox/
