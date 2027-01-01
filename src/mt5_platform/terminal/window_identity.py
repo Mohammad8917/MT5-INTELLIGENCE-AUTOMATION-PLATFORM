@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import ctypes
-import os
 import logging
+import os
 import re
+import subprocess
 import threading
+from collections.abc import Mapping, Sequence
 from ctypes import wintypes
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,17 +16,17 @@ from pathlib import Path
 from . import processes
 
 MAIN_CLASS = "MetaQuotes::MetaTrader::5.00"
-_launches = {}
+_launches: dict[str, subprocess.Popen[bytes]] = {}
 _lock = threading.Lock()
-_missing = {}
-logger = logging.getLogger("zonetrading_server")
+_missing: dict[str, tuple[int | None, str, tuple[tuple[int, int, str], ...]]] = {}
+logger = logging.getLogger("mt5_platform.terminal.window_identity")
 
 
 class WindowIdentityError(RuntimeError):
     pass
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Window:
     hwnd: int
     pid: int
@@ -34,7 +36,7 @@ class Window:
     class_name: str
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Attachment:
     pid: int
     stamp: int
@@ -43,7 +45,7 @@ class Attachment:
     server: str
 
 
-def _account_pattern(login, server):
+def _account_pattern(login: int, server: str) -> re.Pattern[str]:
     # Server names may contain word characters, dots and dashes. Everything
     # else (including the colon used by demo accounts) is a valid delimiter.
     return re.compile(
@@ -56,7 +58,7 @@ def _account_pattern(login, server):
     )
 
 
-def _safe_title(title, login, server):
+def _safe_title(title: str, login: int | None, server: str) -> bool:
     account = re.match(r"^\s*(\d+)\s*(?:-|:)", title)
     if account is None or login is None:
         return True
@@ -65,7 +67,9 @@ def _safe_title(title, login, server):
     )
 
 
-def _not_found(path, login, server, mains):
+def _not_found(
+    path: str | Path, login: int | None, server: str, mains: Sequence[Window]
+) -> None:
     candidates = tuple((w.hwnd, w.pid, w.title[:200]) for w in mains[:12])
     state = (login, server, candidates)
     with _lock:
@@ -81,7 +85,12 @@ def _not_found(path, login, server, mains):
     )
 
 
-def attach_existing(path, login, server, terminal_path=None):
+def attach_existing(
+    path: str | Path,
+    login: int | None,
+    server: str,
+    terminal_path: str | Path | None = None,
+) -> Attachment | None:
     """Remember a verified existing terminal for this controller's lifetime."""
     rows = enumerate_windows()
     selected = select_windows(path, login, server, rows=rows)
@@ -98,17 +107,17 @@ def attach_existing(path, login, server, terminal_path=None):
     return Attachment(pid, stamp, hwnd, login, server) if stamp is not None else None
 
 
-def _key(path):
+def _key(path: str | Path) -> str:
     return processes.normalize(path)
 
 
-def remember_launch(path, process):
+def remember_launch(path: str | Path, process: subprocess.Popen[bytes]) -> None:
     # Popen.poll verifies this process handle, so PID reuse cannot select a new app.
     with _lock:
         _launches[_key(path)] = process
 
 
-def launched_pid(path):
+def launched_pid(path: str | Path) -> int | None:
     with _lock:
         process = _launches.get(_key(path))
         if process is not None and process.poll() is None:
@@ -117,7 +126,7 @@ def launched_pid(path):
     return None
 
 
-def enumerate_windows():
+def enumerate_windows() -> list[Window]:
     api = ctypes.WinDLL("user32", use_last_error=True)
     api.GetWindowThreadProcessId.argtypes = [
         wintypes.HWND,
@@ -131,7 +140,7 @@ def enumerate_windows():
     result = []
     callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
-    def collect_window(hwnd, _):
+    def collect_window(hwnd: int, _param: int) -> bool:
         pid = wintypes.DWORD()
         title, name = ctypes.create_unicode_buffer(2048), ctypes.create_unicode_buffer(
             256
@@ -177,7 +186,7 @@ def enumerate_windows():
 
     failures = []
 
-    def collect(hwnd, param):
+    def collect(hwnd: int, param: int) -> bool:
         try:
             return collect_window(hwnd, param)
         except Exception as error:
@@ -196,15 +205,15 @@ def enumerate_windows():
 
 
 def select_windows(
-    path,
-    login=None,
-    server="",
+    path: str | Path,
+    login: int | None = None,
+    server: str = "",
     *,
-    rows=None,
-    executables=None,
-    pid=None,
-    attachment=None,
-):
+    rows: Sequence[Window] | None = None,
+    executables: Mapping[int, str] | None = None,
+    pid: int | None = None,
+    attachment: Attachment | None = None,
+) -> list[tuple[int, int, bool, bool]]:
     """PID we launched, then exact account/server title, then unambiguous path.
 
     A path fallback is allowed only for one process/main window and a title
@@ -213,21 +222,25 @@ def select_windows(
     rows = enumerate_windows() if rows is None else rows
     mains = [w for w in rows if not w.owned and w.class_name == MAIN_CLASS]
     pid = launched_pid(path) if pid is None else pid
-    selected = [w for w in mains if pid is not None and w.pid == pid]
+    selected = [
+        w
+        for w in mains
+        if pid is not None and w.pid == pid and _safe_title(w.title, login, server)
+    ]
     if (
         not selected
         and attachment is not None
         and attachment.login == login
         and attachment.server == server
+        and processes.process_stamp(attachment.pid) == attachment.stamp
     ):
-        if processes.process_stamp(attachment.pid) == attachment.stamp:
-            selected = [
-                w
-                for w in mains
-                if w.pid == attachment.pid
-                and w.hwnd == attachment.hwnd
-                and _safe_title(w.title, login, server)
-            ]
+        selected = [
+            w
+            for w in mains
+            if w.pid == attachment.pid
+            and w.hwnd == attachment.hwnd
+            and _safe_title(w.title, login, server)
+        ]
     if not selected and login:
         pattern = _account_pattern(login, server)
         selected = [w for w in mains if pattern.search(w.title)]
