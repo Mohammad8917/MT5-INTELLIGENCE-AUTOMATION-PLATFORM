@@ -132,6 +132,7 @@ A configured gate is not evidence of a successful run. Acceptance requires the c
 
 - The implementation and third-party provenance are recorded in `docs/THIRD_PARTY-CODE-ADOPTION.md`.
 - The authoritative requirement set is `docs/ENGINEERING-IMPLEMENTATION-REQUIREMENTS-NOTEBOOK.md`.
+- Component boundaries, dependency direction and lifecycle sequencing are documented in `docs/TERMINAL-ARCHITECTURE.md`.
 - The subsystem traceability and evidence status are recorded in `docs/REQUIREMENTS-TRACEABILITY.md`.
 - The Windows CI tests use a fake MetaTrader5 API for deterministic unit coverage.
 - A live Windows terminal/broker session, deliberate process-crash recovery, broker/account switching, and long-running stability still require execution evidence from a real MT5 installation.
