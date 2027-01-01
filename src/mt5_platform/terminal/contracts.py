@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
-from datetime import timedelta
+from datetime import datetime, timedelta
 from enum import StrEnum
 from math import isfinite
 from pathlib import Path
@@ -46,8 +45,11 @@ class TerminalVersion:
     release_date: str | None = None
 
     def __post_init__(self) -> None:
-        if min(self.major, self.minor, self.build) < 0:
-            raise ValueError("terminal version components cannot be negative")
+        if any(
+            isinstance(value, bool) or not isinstance(value, int) or value < 0
+            for value in (self.major, self.minor, self.build)
+        ):
+            raise ValueError("terminal version components must be non-negative integers")
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,7 +72,13 @@ class AccountIdentity:
     trade_expert: bool | None = None
 
     def __post_init__(self) -> None:
-        if self.login <= 0 or not self.server.strip():
+        if (
+            isinstance(self.login, bool)
+            or not isinstance(self.login, int)
+            or self.login <= 0
+            or not isinstance(self.server, str)
+            or not self.server.strip()
+        ):
             raise ValueError("account login and server are required")
         for value in (
             self.balance,
@@ -81,8 +89,12 @@ class AccountIdentity:
             self.margin_free,
             self.margin_level,
         ):
-            if value is not None and not isfinite(value):
-                raise ValueError("account monetary values must be finite")
+            if value is not None and (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not isfinite(value)
+            ):
+                raise ValueError("account monetary values must be finite numbers")
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,6 +118,10 @@ class ConnectionSnapshot:
     terminal_responsive: bool = False
 
     def __post_init__(self) -> None:
+        if not isinstance(self.terminal_path, Path) or not self.terminal_path.is_absolute():
+            raise ValueError("terminal_path must be an absolute Path")
+        if not isinstance(self.data_freshness, DataFreshness):
+            raise ValueError("data_freshness must be a DataFreshness value")
         if (
             self.observed_at.tzinfo is None
             or self.observed_at.utcoffset() != timedelta(0)
@@ -116,11 +132,19 @@ class ConnectionSnapshot:
             or self.tick_time_utc.utcoffset() != timedelta(0)
         ):
             raise ValueError("tick_time_utc must be UTC")
-        if self.expected_login is not None and self.expected_login <= 0:
+        if self.expected_login is not None and (
+            isinstance(self.expected_login, bool)
+            or not isinstance(self.expected_login, int)
+            or self.expected_login <= 0
+        ):
             raise ValueError("expected login must be positive")
-        if self.expected_server is not None and not self.expected_server.strip():
+        if self.expected_server is not None and (
+            not isinstance(self.expected_server, str) or not self.expected_server.strip()
+        ):
             raise ValueError("expected server cannot be empty")
-        if self.expected_broker is not None and not self.expected_broker.strip():
+        if self.expected_broker is not None and (
+            not isinstance(self.expected_broker, str) or not self.expected_broker.strip()
+        ):
             raise ValueError("expected broker cannot be empty")
         if self.account_matches:
             if (
@@ -134,8 +158,11 @@ class ConnectionSnapshot:
                 or self.account.company.casefold() != self.expected_broker.casefold()
             ):
                 raise ValueError("account_matches contradicts expected account identity")
-        if self.terminal_path_matches and self.observed_terminal_path is None:
-            raise ValueError("terminal_path_matches requires an observed path")
+        if self.terminal_path_matches and (
+            self.observed_terminal_path is None
+            or not self.observed_terminal_path.is_absolute()
+        ):
+            raise ValueError("terminal_path_matches requires an absolute observed path")
         if self.terminal_build_matches and self.terminal_version is None:
             raise ValueError("terminal_build_matches requires a terminal version")
         if self.terminal_broker_matches and self.expected_broker is None:
