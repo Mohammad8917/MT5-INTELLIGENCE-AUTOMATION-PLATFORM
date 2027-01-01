@@ -114,6 +114,7 @@ uv run mypy src
 uv run pytest --cov=mt5_platform --cov-branch --cov-report=term-missing --cov-fail-under=100
 uv run bandit -r src
 uv run pip-audit
+uv run pip-licenses --format=markdown --with-urls
 uv run pre-commit run --all-files
 uv export --frozen --no-default-groups --extra mt5 --format cyclonedx1.5 --output-file sbom-runtime.cdx.json
 uv build

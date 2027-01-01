@@ -61,7 +61,7 @@ A green unit-test or static-analysis job is not equivalent to live terminal/brok
 | ENG-12 | Prevent circular imports | No complete automated import-graph/cycle report has yet been retained. | NOT VERIFIED |
 | ENG-13 | uv / pyproject / lockfile | `pyproject.toml`, `uv.lock`, pinned project requirements and `uv lock --check` CI gate exist. Exact commit CI result must be checked before acceptance. | PARTIAL |
 | ENG-14 | Ruff, type checking, pytest, Hypothesis, coverage, mutation, security tools | Ruff, mypy, pytest, coverage, Hypothesis, mutmut, Bandit and pip-audit are configured. Hypothesis property tests, mutation score review and exact-commit successful runs are not yet evidenced. | PARTIAL |
-| ENG-15 | Dependency security, pre-commit and CI/CD | Pinned GitHub Actions, Dependabot, pre-commit, Bandit, pip-audit, runtime/development SBOM export and full-history Gitleaks scanning are configured. Exact-commit execution, license-policy review and branch-protection verification remain outstanding. | PARTIAL |
+| ENG-15 | Dependency security, pre-commit and CI/CD | Pinned GitHub Actions, Dependabot, pre-commit, Bandit, pip-audit, runtime/development SBOM export and full-history Gitleaks scanning are configured. Exact-commit execution, manual review of the generated license inventory against an approved license policy, and branch-protection verification remain outstanding. | PARTIAL |
 | ENG-16 | Strict configuration and reproducibility | Strict TOML configuration, environment overrides, local-config ignore rule and uv lockfile exist. Machine-specific values and live terminal environment still require controlled setup. | PARTIAL |
 
 ## C. Cross-cutting Notebook controls
