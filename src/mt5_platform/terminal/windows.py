@@ -403,13 +403,15 @@ class TerminalWindows:
         thread = self._thread
         if thread is not None and thread is not threading.current_thread():
             thread.join(2)
-            if thread.is_alive():
-                raise TimeoutError("mt5.window.monitor_stop_timeout")
-            self._thread = None
-        # A terminal can outlive its worker. Never leave it inaccessible on app exit.
+        # Restore windows even when the visibility worker exceeds its join timeout.
         with self._lock:
             if self._hidden_windows:
                 try:
                     self._apply(True)
                 except Exception:
                     logger.warning("Could not restore MT5 windows on shutdown")
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(2)
+            if thread.is_alive():
+                raise TimeoutError("mt5.window.monitor_stop_timeout")
+            self._thread = None
