@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from mt5_platform.terminal.discovery import (
     DATA_HASH,
@@ -27,7 +27,9 @@ from mt5_platform.terminal.discovery import (
     select_installation,
     terminal_data_root,
 )
+from mt5_platform.terminal.lifecycle import TerminalLifecycleState
 from mt5_platform.terminal.models import TerminalInstance
+from mt5_platform.terminal.runtime import TerminalRuntime
 
 
 class _RegistryRoot:
@@ -339,6 +341,61 @@ class DiscoveryTests(unittest.TestCase):
             self.assertTrue(portable.managed)
             self.assertGreater(portable.size, 0)
             self.assertEqual(stale.registry_key, "stale-key")
+
+    def test_runtime_factory_records_discovery_and_explicit_selection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            executable = self._install(root)
+            installation = Installation(
+                name="Configured MT5",
+                install_dir=executable.parent,
+                terminal_path=executable,
+                configured_ids=["primary"],
+            )
+            with patch(
+                "mt5_platform.terminal.runtime.discover",
+                return_value=[installation],
+            ):
+                runtime = TerminalRuntime.from_discovery(
+                    [TerminalInstance("primary", "Primary", str(executable))],
+                    root,
+                    Mock(),
+                    Mock(),
+                    selected_id="primary",
+                    monitor_enabled=False,
+                )
+            self.assertEqual(runtime.executable, executable.resolve())
+            self.assertEqual(runtime.lifecycle.state, TerminalLifecycleState.SELECTED)
+            self.assertEqual(
+                runtime.lifecycle.history[0].previous,
+                TerminalLifecycleState.DISCOVERED,
+            )
+            runtime.close()
+            self.assertEqual(runtime.lifecycle.state, TerminalLifecycleState.STOPPED)
+
+    def test_runtime_factory_refuses_ambiguous_discovery(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            first = self._install(root, "First")
+            second = self._install(root, "Second")
+            installations = [
+                Installation("First", first.parent, first),
+                Installation("Second", second.parent, second),
+            ]
+            with (
+                patch(
+                    "mt5_platform.terminal.runtime.discover",
+                    return_value=installations,
+                ),
+                self.assertRaises(InstallationSelectionError),
+            ):
+                TerminalRuntime.from_discovery(
+                    [],
+                    root,
+                    Mock(),
+                    Mock(),
+                    monitor_enabled=False,
+                )
 
     def test_discover_keeps_unmatched_data_folder_as_orphan(self):
         with tempfile.TemporaryDirectory() as directory:
