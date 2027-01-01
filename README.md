@@ -19,7 +19,7 @@ The runtime reports `connected=True` only when all of the following are simultan
 - A tick for the configured freshness symbol is present and within the configured age limit; materially future-dated ticks are rejected.
 - The main window belongs to the verified process, responds to a bounded Win32 probe, is visible, maximized, and foregrounded.
 
-Identity mismatch, unknown process identity, stale/invalid market data, and an unresponsive window fail closed. The monitor automatically recovers broker disconnects and confirmed process exits; it does not silently switch to another account. It does not forcibly terminate an unresponsive terminal because doing so could discard unsaved terminal state.
+Identity mismatch, an unverified or unknown process state, a missing main window, an unknown window state, stale/invalid market data, and an unresponsive window fail closed. The monitor automatically recovers broker disconnects and confirmed process exits; it does not restart on ambiguous identity evidence or silently switch accounts. It does not forcibly terminate an unresponsive terminal because doing so could discard unsaved terminal state.
 
 ## Current terminal subsystem
 
@@ -89,7 +89,7 @@ finally:
 
 The package targets Python **3.13 or newer**. Python 3.13 is the primary development and production validation target. CI also exercises newer interpreter versions; prerelease Python results are compatibility signals, not a claim that prerelease interpreters or the MT5 binary package are production-supported.
 
-The official `MetaTrader5` Python package is an optional Windows dependency, not a test double:
+The official `MetaTrader5` Python package is an optional Windows dependency, not a test double. The currently pinned official release is available for Windows/Python 3.13 and 3.14; passing unit tests on Python 3.15 or 3.16 does not establish availability or live compatibility of that binary package:
 
 ```powershell
 uv sync --no-default-groups --extra mt5
@@ -116,11 +116,11 @@ uv run bandit -r src
 uv run pip-audit
 uv run pip-licenses --format=markdown --with-urls
 uv run pre-commit run --all-files
-uv export --frozen --no-default-groups --extra mt5 --format cyclonedx1.5 --output-file sbom-runtime.cdx.json
+uv export --preview-features sbom-export --frozen --no-default-groups --extra mt5 --format cyclonedx1.5 --output-file sbom-runtime.cdx.json
 uv build
 ```
 
-Mutation testing uses the pinned Mutmut 3.10.0 release and runs in the Windows CI job on branch pushes, pull requests, scheduled runs, and manual dispatches. This release supports Windows through `spawn` process isolation; it is slower than POSIX `fork`, but avoids claiming unsupported native Windows behavior:
+Mutation testing uses the pinned Mutmut 3.10.0 release in the Windows CI job on branch pushes, pull requests, scheduled runs, and manual dispatches. Every generated mutant must be `killed` (100% mutation score); survived, no-test, skipped, timed-out, or unclassified mutants fail the gate. Superseded branch runs are cancelled so an obsolete long-running mutation job cannot block the latest commit. Mutmut uses Windows `spawn` process isolation:
 
 ```bash
 uv sync --no-default-groups --group test --group mutation
@@ -128,7 +128,7 @@ uv run mutmut run
 uv run mutmut results --all
 ```
 
-The CI pipeline also exports runtime and development CycloneDX SBOM artifacts and runs full-history Gitleaks scanning. uv's native CycloneDX export is documented as a preview feature, so its output must be validated before being treated as a release artifact. A configured gate is not evidence of a successful run. Acceptance requires the corresponding CI job to pass on the exact commit under review.
+The CI pipeline exports runtime and development CycloneDX SBOM artifacts and runs full-history Gitleaks CLI v8.30.1 scanning. The official MIT-licensed binary is pinned by SHA-256 and verified before execution; the commercially licensed Gitleaks GitHub Action is not used. uv's native CycloneDX export is a preview feature and is explicitly enabled with `--preview-features sbom-export`; its output must be validated before release use. A configured gate is not evidence of a successful run. Acceptance requires the corresponding CI job to pass on the exact commit under review.
 
 ## Engineering evidence and current limitations
 
@@ -137,6 +137,7 @@ The CI pipeline also exports runtime and development CycloneDX SBOM artifacts an
 - Component boundaries, dependency direction and lifecycle sequencing are documented in `docs/TERMINAL-ARCHITECTURE.md`.
 - The subsystem traceability and evidence status are recorded in `docs/REQUIREMENTS-TRACEABILITY.md`.
 - The Windows CI tests use a fake MetaTrader5 API for deterministic unit coverage.
+- Recursive discovery of arbitrary installation roots, active MT5 profile detection, orphan-window-without-process classification, crash-versus-normal-exit classification, durable/tamper-resistant lifecycle audit persistence, and a full audit of module-level mutable registries remain open.
 - A live Windows terminal/broker session, deliberate process-crash recovery, broker/account switching, and long-running stability still require execution evidence from a real MT5 installation.
 - Repository branch protection and other GitHub owner-level settings are not established by source code or a green workflow and must be verified separately.
 
