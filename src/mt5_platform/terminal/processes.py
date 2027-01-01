@@ -9,7 +9,7 @@ import time
 from ctypes import wintypes
 from pathlib import Path
 
-logger = logging.getLogger("mt5_platform.terminal")
+logger = logging.getLogger("mt5_platform.terminal.processes")
 
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 WM_CLOSE = 0x0010
@@ -121,7 +121,7 @@ def request_close(pids: list[int]) -> int:
     windows: list[int] = []
     callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
-    def collect(hwnd, _param):
+    def collect(hwnd: int, _param: int) -> bool:
         pid = wintypes.DWORD()
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
         if pid.value in wanted and user32.IsWindowVisible(hwnd):
