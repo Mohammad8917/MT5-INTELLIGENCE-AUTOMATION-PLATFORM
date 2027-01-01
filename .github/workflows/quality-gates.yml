@@ -168,6 +168,10 @@ jobs:
       - name: Verify hooks made no source changes
         if: matrix.python-version == '3.13'
         run: git diff --exit-code
+      - name: Export installed dependency license inventory
+        if: matrix.python-version == '3.13'
+        shell: pwsh
+        run: uv run --no-sync pip-licenses --format=markdown --with-urls > licenses.md
       - name: Export runtime SBOM
         if: matrix.python-version == '3.13'
         run: uv export --frozen --no-default-groups --extra mt5 --format cyclonedx1.5 --output-file sbom-runtime.cdx.json
@@ -182,6 +186,7 @@ jobs:
           path: |
             sbom-runtime.cdx.json
             sbom-development.cdx.json
+            licenses.md
           if-no-files-found: error
       - name: Build wheel
         if: matrix.python-version == '3.13'
