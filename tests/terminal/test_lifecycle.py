@@ -30,6 +30,7 @@ from mt5_platform.terminal.single_instance import LaunchLock
 from mt5_platform.terminal.state_machine import ConnectionStateMachine
 from mt5_platform.terminal.supervisor import ConnectionSupervisor
 from mt5_platform.terminal.window_state import (
+    TerminalObservation,
     WindowControlError,
     WindowObservation,
     activate_and_maximize,
@@ -670,6 +671,69 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(api.reads, 3)
             self.assertEqual(machine.state, ConnectionState.ACCOUNT_VERIFIED)
             supervisor.close()
+
+
+    def test_runtime_recovery_reuses_launcher_and_reactivates_verified_window(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            snapshot = ConnectionSnapshot(
+                observed_at=datetime.now(timezone.utc),
+                terminal_path=executable,
+                terminal_version=None,
+                terminal_connected=True,
+                account=AccountIdentity(123456, "Broker-Demo"),
+                expected_login=123456,
+                expected_server="Broker-Demo",
+                account_matches=True,
+                data_freshness=DataFreshness.UNKNOWN,
+                tick_time_utc=None,
+                last_error=None,
+            )
+            first_launch = SimpleNamespace(pid=456, reused_existing=False)
+            second_launch = SimpleNamespace(pid=789, reused_existing=False)
+            launcher = Mock()
+            launcher.launch.side_effect = [first_launch, second_launch]
+            supervisor = Mock()
+            supervisor.connect.return_value = snapshot
+            supervisor.recover.return_value = snapshot
+            first_controller = Mock()
+            second_controller = Mock()
+            first_controller.activate_and_maximize.return_value = WindowObservation(
+                10, 20, WindowState.VISIBLE, True, True
+            )
+            second_controller.activate_and_maximize.return_value = WindowObservation(
+                11, 21, WindowState.VISIBLE, True, True
+            )
+            controllers = iter((first_controller, second_controller))
+            runtime = TerminalRuntime(
+                executable,
+                launcher,
+                supervisor,
+                window_factory=lambda _path: next(controllers),
+            )
+            runtime.start()
+            recovered = runtime.recover()
+            self.assertEqual(recovered.launch, second_launch)
+            supervisor.recover.assert_called_once()
+            first_controller.stop.assert_called_once()
+            with patch(
+                "mt5_platform.terminal.runtime.inspect_terminal_status",
+                return_value=TerminalObservation(executable, (789,), (), True),
+            ) as inspect:
+                status = runtime.inspect_status()
+            self.assertTrue(status.process_running)
+            inspect.assert_called_once_with(executable, known_pids=(789,))
+            runtime.close()
+            second_controller.stop.assert_called_once()
+
+    def test_runtime_rejects_recovery_before_start(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            runtime = TerminalRuntime(
+                executable, Mock(), Mock(), window_factory=lambda _path: Mock()
+            )
+            with self.assertRaises(RuntimeError):
+                runtime.recover()
 
 
 if __name__ == "__main__":
