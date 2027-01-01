@@ -207,11 +207,11 @@ class WindowIdentityTests(unittest.TestCase):
             )
             self.assertEqual(attached.pid, 20)
 
-    def test_owned_app_pid_has_priority_and_exited_pid_is_not_reused(self):
+    def test_owned_app_pid_is_rejected_when_account_title_mismatches(self):
         process = Mock(pid=20)
         process.poll.return_value = None
         identity.remember_launch(self.new, process)
-        self.assertEqual(self.select(111)[0][1], 20)
+        self.assertEqual(self.select(111)[0][1], 10)
         process.poll.return_value = 0
         self.assertEqual(self.select(222)[0][1], 20)  # title, not stale PID
         self.assertIsNone(identity.launched_pid(self.new))

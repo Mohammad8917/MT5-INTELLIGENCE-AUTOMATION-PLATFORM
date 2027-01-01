@@ -305,6 +305,7 @@ class LifecycleTests(unittest.TestCase):
             observed_at=now,
             terminal_path=Path("C:/MT5/terminal64.exe"),
             terminal_version=TerminalVersion(500, 0, 4600),
+            observed_terminal_path=Path("C:/MT5"),
             expected_login=123,
             expected_server="Demo",
             expected_broker="Broker Ltd",
@@ -494,7 +495,12 @@ class LifecycleTests(unittest.TestCase):
 
                 def terminal_info(self):
                     self.reads += 1
-                    return SimpleNamespace(connected=self.reads > 1)
+                    return SimpleNamespace(
+                        connected=self.reads > 1,
+                        path=str(Path(self.terminal_path).parent),
+                        build=4600,
+                        company="Broker Ltd",
+                    )
 
             api = RecoversAfterOneAttempt()
             machine = ConnectionStateMachine()
@@ -711,7 +717,12 @@ class LifecycleTests(unittest.TestCase):
 
                 def terminal_info(self):
                     self.reads += 1
-                    return SimpleNamespace(connected=self.reads != 2)
+                    return SimpleNamespace(
+                        connected=self.reads != 2,
+                        path=str(Path(self.terminal_path).parent),
+                        build=4600,
+                        company="Broker Ltd",
+                    )
 
             api = DisconnectsForOneObservation()
             machine = ConnectionStateMachine()
