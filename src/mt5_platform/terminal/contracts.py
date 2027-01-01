@@ -146,18 +146,17 @@ class ConnectionSnapshot:
             not isinstance(self.expected_broker, str) or not self.expected_broker.strip()
         ):
             raise ValueError("expected broker cannot be empty")
-        if self.account_matches:
-            if (
-                self.account is None
-                or self.expected_login is None
-                or self.expected_server is None
-                or self.expected_broker is None
-                or self.account.login != self.expected_login
-                or self.account.server.casefold() != self.expected_server.casefold()
-                or self.account.company is None
-                or self.account.company.casefold() != self.expected_broker.casefold()
-            ):
-                raise ValueError("account_matches contradicts expected account identity")
+        if self.account_matches and (
+            self.account is None
+            or self.expected_login is None
+            or self.expected_server is None
+            or self.expected_broker is None
+            or self.account.login != self.expected_login
+            or self.account.server.casefold() != self.expected_server.casefold()
+            or self.account.company is None
+            or self.account.company.casefold() != self.expected_broker.casefold()
+        ):
+            raise ValueError("account_matches contradicts expected account identity")
         if self.terminal_path_matches and (
             self.observed_terminal_path is None
             or not self.observed_terminal_path.is_absolute()
