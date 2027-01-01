@@ -351,12 +351,13 @@ class LifecycleTests(unittest.TestCase):
         with (
             patch("mt5_platform.terminal.window_state._user32", return_value=api),
             patch(
-            "mt5_platform.terminal.window_state._main_windows", return_value=[(10, 20)]
-        ), patch(
+                "mt5_platform.terminal.window_state._main_windows",
+                return_value=[(10, 20)],
+            ),
+            patch(
                 "mt5_platform.terminal.window_state.inspect_window",
                 side_effect=[before, after],
             ),
-        ):
         ):
             observed = activate_and_maximize(
                 Path("C:/MT5/terminal64.exe"),
@@ -371,10 +372,15 @@ class LifecycleTests(unittest.TestCase):
         with (
             patch("mt5_platform.terminal.window_state._user32", return_value=Mock()),
             patch(
-            "mt5_platform.terminal.window_state._main_windows", return_value=[(10, 20)]
-        ), patch(
-            "mt5_platform.terminal.window_state.inspect_window",
-            return_value=WindowObservation(10, 20, WindowState.NOT_RESPONDING, False),
+                "mt5_platform.terminal.window_state._main_windows",
+                return_value=[(10, 20)],
+            ),
+            patch(
+                "mt5_platform.terminal.window_state.inspect_window",
+                return_value=WindowObservation(
+                    10, 20, WindowState.NOT_RESPONDING, False
+                ),
+            ),
         ):
             with self.assertRaises(WindowControlError) as caught:
                 activate_and_maximize(Path("C:/MT5/terminal64.exe"))
