@@ -638,7 +638,7 @@ class LifecycleTests(unittest.TestCase):
                 terminal_broker_matches=True,
                 terminal_responsive=True,
             )
-            launch = SimpleNamespace(pid=456, reused_existing=False, process_stamp=123)
+            launch = SimpleNamespace(executable=executable, pid=456, reused_existing=False, process_stamp=123)
             launcher = Mock()
             launcher.launch.return_value = launch
             supervisor = Mock()
@@ -689,7 +689,7 @@ class LifecycleTests(unittest.TestCase):
             )
             launcher = Mock()
             launcher.launch.return_value = SimpleNamespace(
-                pid=456, reused_existing=False, process_stamp=123
+                executable=executable, pid=456, reused_existing=False, process_stamp=123
             )
             supervisor = Mock()
             supervisor.connect.return_value = snapshot
@@ -952,8 +952,8 @@ class LifecycleTests(unittest.TestCase):
                 terminal_broker_matches=True,
                 terminal_responsive=True,
             )
-            first_launch = SimpleNamespace(pid=456, reused_existing=False, process_stamp=123)
-            second_launch = SimpleNamespace(pid=789, reused_existing=False, process_stamp=123)
+            first_launch = SimpleNamespace(executable=executable, pid=456, reused_existing=False, process_stamp=123)
+            second_launch = SimpleNamespace(executable=executable, pid=789, reused_existing=False, process_stamp=123)
             launcher = Mock()
             launcher.launch.side_effect = [first_launch, second_launch]
             supervisor = Mock()
@@ -1020,7 +1020,7 @@ class LifecycleTests(unittest.TestCase):
             )
             launcher = Mock()
             launcher.launch.return_value = SimpleNamespace(
-                pid=456, reused_existing=False, process_stamp=123
+                executable=executable, pid=456, reused_existing=False, process_stamp=123
             )
             supervisor = Mock()
             supervisor.connect.return_value = snapshot
