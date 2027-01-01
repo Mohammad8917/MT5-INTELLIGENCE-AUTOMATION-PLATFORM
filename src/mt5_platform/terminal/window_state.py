@@ -295,12 +295,17 @@ def inspect_terminal_status(
     executable = Path(path).expanduser().resolve()
     if os.name != "nt":
         raise WindowControlError("mt5.window.unsupported")
-    target = processes.normalize(executable)
+    def same_executable(image: str) -> bool:
+        try:
+            return os.path.samefile(image, executable)
+        except (OSError, ValueError):
+            return processes.normalize(image) == processes.normalize(executable)
+
     pids = tuple(
         sorted(
             pid
             for pid, image in processes.running_executables().items()
-            if processes.normalize(image) == target
+            if same_executable(image)
         )
     )
     if known_process_stamps:
