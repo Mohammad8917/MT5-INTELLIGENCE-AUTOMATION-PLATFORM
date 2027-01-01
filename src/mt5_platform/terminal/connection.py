@@ -142,6 +142,64 @@ class OfficialMetaTrader5Adapter:
                 "mt5.api.snapshot_failed", self._error(api)
             ) from error
 
+    def observe(
+        self,
+        terminal_path: Path,
+        *,
+        expected_login: int,
+        expected_server: str,
+        freshness_symbol: str | None = None,
+        max_tick_age_seconds: float = 120.0,
+    ) -> ConnectionSnapshot:
+        """Read a fresh snapshot without reinitializing the active terminal."""
+        if not self._initialized:
+            raise MT5ConnectionError("mt5.api.not_initialized")
+        path = Path(terminal_path).expanduser().resolve()
+        if not path.is_file() or path.name.lower() != "terminal64.exe":
+            raise MT5ConnectionError("mt5.terminal.invalid_path")
+        if expected_login <= 0 or not expected_server.strip():
+            raise ValueError("expected login and server are required")
+        if max_tick_age_seconds < 0:
+            raise ValueError("max_tick_age_seconds must be non-negative")
+
+        api = self._module()
+        try:
+            terminal = api.terminal_info()
+            if terminal is None:
+                raise MT5ConnectionError(
+                    "mt5.api.terminal_info_unavailable", self._error(api)
+                )
+            connected = bool(getattr(terminal, "connected", False))
+            account = self._account(api.account_info())
+            version = self._version(api.version())
+            matches = bool(
+                account is not None
+                and account.login == expected_login
+                and account.server.casefold() == expected_server.casefold()
+            )
+            freshness, tick_time = self._freshness(
+                api, freshness_symbol, max_tick_age_seconds
+            )
+            return ConnectionSnapshot(
+                observed_at=datetime.now(timezone.utc),
+                terminal_path=path,
+                terminal_version=version,
+                terminal_connected=connected,
+                account=account,
+                expected_login=expected_login,
+                expected_server=expected_server,
+                account_matches=matches,
+                data_freshness=freshness,
+                tick_time_utc=tick_time,
+                last_error=self._error(api),
+            )
+        except MT5ConnectionError:
+            raise
+        except (AttributeError, OSError, RuntimeError, TypeError, ValueError) as error:
+            raise MT5ConnectionError(
+                "mt5.api.snapshot_failed", self._error(api)
+            ) from error
+
     @staticmethod
     def _account(raw: object | None) -> AccountIdentity | None:
         if raw is None:
