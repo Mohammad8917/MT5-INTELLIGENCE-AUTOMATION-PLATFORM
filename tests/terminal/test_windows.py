@@ -2,7 +2,11 @@
 
 Upstream: core/desktop/tests/test_terminal_windows.py
 Commit: 59d441aaa0df8fa883f240ef303c59a11f11f935
-License: Apache-2.0; see LICENSE and NOTICE.
+Blob: 74c926cb95e2826922942269cb0b853127fec6c6
+Adaptation: ten headless-safe controller/identity tests retained; application service,
+worker, UI-localization and native Tk integration tests are outside this unit-test
+module. Their unported coverage is recorded in docs/THIRD_PARTY-CODE-ADOPTION.md.
+License: Apache-2.0; see third_party/licenses and third_party/notices.
 """
 
 import unittest
