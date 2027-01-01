@@ -172,7 +172,7 @@ def _section(
 def _override(
     environment: Mapping[str, str], key: str, value: object
 ) -> object:
-    return environment[key] if key in environment else value
+    return environment.get(key, value)
 
 
 def _required_string(value: object, name: str) -> str:
