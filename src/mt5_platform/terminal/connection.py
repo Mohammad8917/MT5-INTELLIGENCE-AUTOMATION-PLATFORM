@@ -70,6 +70,41 @@ class MT5API(Protocol):
     def symbol_info_tick(self, symbol: str) -> _TickInfo | None: ...
 
 
+def _validate_identity_inputs(
+    expected_login: int | None,
+    expected_server: str | None,
+    expected_broker: str | None,
+    freshness_symbol: str | None,
+    max_tick_age_seconds: float,
+) -> None:
+    if expected_login is not None and (
+        isinstance(expected_login, bool)
+        or not isinstance(expected_login, int)
+        or expected_login <= 0
+    ):
+        raise ValueError("expected_login must be a positive integer")
+    for field_name, value in (
+        ("expected_server", expected_server),
+        ("expected_broker", expected_broker),
+        ("freshness_symbol", freshness_symbol),
+    ):
+        if value is not None and (
+            not isinstance(value, str) or not value.strip()
+        ):
+            raise ValueError("{} must be a non-empty string".format(field_name))
+    try:
+        age_is_finite = math.isfinite(max_tick_age_seconds)
+    except (OverflowError, TypeError, ValueError):
+        age_is_finite = False
+    if (
+        isinstance(max_tick_age_seconds, bool)
+        or not isinstance(max_tick_age_seconds, (int, float))
+        or not age_is_finite
+        or max_tick_age_seconds < 0
+    ):
+        raise ValueError("max_tick_age_seconds must be finite and non-negative")
+
+
 class OfficialMetaTrader5Adapter:
     def __init__(self, api: MT5API | None = None) -> None:
         self._api = api
@@ -114,8 +149,17 @@ class OfficialMetaTrader5Adapter:
         path = Path(terminal_path).expanduser().resolve()
         if not path.is_file() or path.name.lower() != "terminal64.exe":
             raise MT5ConnectionError("mt5.terminal.invalid_path")
-        if timeout_ms <= 0 or max_tick_age_seconds < 0:
-            raise ValueError("timeout and freshness limits must be valid")
+        _validate_identity_inputs(
+            expected_login,
+            expected_server,
+            expected_broker,
+            freshness_symbol,
+            max_tick_age_seconds,
+        )
+        if isinstance(timeout_ms, bool) or not isinstance(timeout_ms, int) or timeout_ms <= 0:
+            raise ValueError("timeout_ms must be a positive integer")
+        if not isinstance(portable, bool):
+            raise ValueError("portable must be a boolean")
 
         api = self._module()
         try:
@@ -199,10 +243,13 @@ class OfficialMetaTrader5Adapter:
         path = Path(terminal_path).expanduser().resolve()
         if not path.is_file() or path.name.lower() != "terminal64.exe":
             raise MT5ConnectionError("mt5.terminal.invalid_path")
-        if expected_login <= 0 or not expected_server.strip():
-            raise ValueError("expected login and server are required")
-        if max_tick_age_seconds < 0:
-            raise ValueError("max_tick_age_seconds must be non-negative")
+        _validate_identity_inputs(
+            expected_login,
+            expected_server,
+            expected_broker,
+            freshness_symbol,
+            max_tick_age_seconds,
+        )
 
         api = self._module()
         try:
