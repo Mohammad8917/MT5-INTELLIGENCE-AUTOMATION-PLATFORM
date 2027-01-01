@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from .contracts import ConnectionSnapshot
+from . import processes
+from .contracts import ConnectionSnapshot, DataFreshness, WindowState
 from .launcher import LaunchResult, TerminalLauncher
 from .supervisor import ConnectionSupervisor
 from .window_state import (
@@ -33,6 +34,18 @@ class TerminalRuntimeResult:
     connection: ConnectionSnapshot
     window: WindowObservation
 
+    @property
+    def connected(self) -> bool:
+        return (
+            self.connection.account_verified
+            and self.connection.data_freshness is DataFreshness.FRESH
+            and self.launch.process_stamp is not None
+            and self.window.pid == self.launch.pid
+            and self.window.state is WindowState.VISIBLE
+            and self.window.maximized
+            and self.window.foreground
+        )
+
 
 class TerminalRuntime:
     """Run the safe sequence: ensure process, verify account, activate exact window."""
@@ -45,12 +58,14 @@ class TerminalRuntime:
         *,
         portable: bool = False,
         window_factory: Callable[[str], WindowController] = TerminalWindows,
+        process_stamper: Callable[[int], int | None] = processes.process_stamp,
     ) -> None:
         self.executable = Path(executable).expanduser().resolve()
         self.launcher = launcher
         self.supervisor = supervisor
         self.portable = portable
         self.window_factory = window_factory
+        self.process_stamper = process_stamper
         self._window_controller: WindowController | None = None
         self._launch_result: LaunchResult | None = None
 
@@ -60,6 +75,7 @@ class TerminalRuntime:
         launch = self.launcher.launch(self.executable, portable=self.portable)
         self._launch_result = launch
         try:
+            self._verify_process_identity(launch)
             connection = self.supervisor.connect()
             window = self._activate_connection(connection)
             return TerminalRuntimeResult(launch, connection, window)
@@ -74,6 +90,7 @@ class TerminalRuntime:
         launch = self.launcher.launch(self.executable, portable=self.portable)
         self._launch_result = launch
         try:
+            self._verify_process_identity(launch)
             connection = self.supervisor.recover()
             window = self._activate_connection(connection)
             return TerminalRuntimeResult(launch, connection, window)
@@ -87,13 +104,31 @@ class TerminalRuntime:
     def inspect_status(self) -> TerminalObservation:
         if self._launch_result is None:
             raise RuntimeError("mt5.runtime.not_started")
+        launch = self._launch_result
+        if launch.process_stamp is None:
+            return inspect_terminal_status(
+                self.executable, known_pids=(launch.pid,)
+            )
         return inspect_terminal_status(
-            self.executable, known_pids=(self._launch_result.pid,)
+            self.executable,
+            known_pids=(launch.pid,),
+            known_process_stamps=((launch.pid, launch.process_stamp),),
         )
 
+    def _verify_process_identity(self, launch: LaunchResult) -> None:
+        if (
+            launch.process_stamp is None
+            or self.process_stamper(launch.pid) != launch.process_stamp
+        ):
+            raise RuntimeError("mt5.runtime.process_identity_unverified")
+
     def _activate_connection(self, connection: ConnectionSnapshot) -> WindowObservation:
-        if connection.account is None or not connection.account_verified:
-            raise RuntimeError("mt5.runtime.account_not_verified")
+        if (
+            connection.account is None
+            or not connection.account_verified
+            or connection.data_freshness is not DataFreshness.FRESH
+        ):
+            raise RuntimeError("mt5.runtime.connection_not_verified")
         previous, self._window_controller = self._window_controller, None
         if previous is not None:
             previous.stop()
@@ -102,6 +137,15 @@ class TerminalRuntime:
             controller.identify(connection.account.login, connection.account.server)
             controller.attach()
             window = controller.activate_and_maximize()
+            launch = self._launch_result
+            if launch is None or window.pid != launch.pid:
+                raise RuntimeError("mt5.runtime.window_process_mismatch")
+            if (
+                window.state is not WindowState.VISIBLE
+                or not window.maximized
+                or not window.foreground
+            ):
+                raise RuntimeError("mt5.runtime.window_not_ready")
         except Exception:
             controller.stop()
             raise
