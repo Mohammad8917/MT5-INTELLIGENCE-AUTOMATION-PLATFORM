@@ -320,7 +320,31 @@ jobs:
       - name: Verify baseline tests
         run: uv run --frozen pytest
       - name: Run mutation testing
-        run: uv run --frozen mutmut run --exit-code
+        run: uv run --frozen mutmut run
+      - name: Fail if any generated mutant is not killed
+        shell: pwsh
+        run: |
+          $results = uv run --frozen mutmut results --all true
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+          $mutantLines = @($results | Where-Object { $_ -match '^\s+\S+:\s+\S+
+      - name: Publish mutation summary
+        if: always()
+        run: uv run --frozen mutmut results
+ })
+          if ($mutantLines.Count -eq 0) {
+            throw "Mutation testing produced no result records"
+          }
+          $notKilled = @($mutantLines | Where-Object { $_ -notmatch ':\s+killed
+      - name: Publish mutation summary
+        if: always()
+        run: uv run --frozen mutmut results
+ })
+          if ($notKilled.Count -gt 0) {
+            Write-Output $notKilled
+            throw "Mutation testing left mutants alive or unclassified"
+          }
       - name: Publish mutation summary
         if: always()
         run: uv run --frozen mutmut results
