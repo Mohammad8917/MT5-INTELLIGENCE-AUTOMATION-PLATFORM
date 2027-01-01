@@ -143,7 +143,9 @@ class ExecutableVersionReaderTests(unittest.TestCase):
             with (
                 patch.object(version_info.os, "name", "nt"),
                 patch.object(version_info.ctypes, "WinDLL", return_value=api),
-                self.assertRaisesRegex(version_info.ExecutableVersionError, "fixed_info_unavailable"),
+                self.assertRaisesRegex(
+                    version_info.ExecutableVersionError, "fixed_info_unavailable"
+                ),
             ):
                 version_info.read_executable_version(executable)
 
@@ -157,7 +159,9 @@ class ExecutableVersionReaderTests(unittest.TestCase):
                 with (
                     patch.object(version_info.os, "name", "nt"),
                     patch.object(version_info.ctypes, "WinDLL", return_value=api),
-                    self.assertRaisesRegex(version_info.ExecutableVersionError, "fixed_info_invalid"),
+                    self.assertRaisesRegex(
+                    version_info.ExecutableVersionError, "fixed_info_invalid"
+                ),
                 ):
                     version_info.read_executable_version(executable)
 
