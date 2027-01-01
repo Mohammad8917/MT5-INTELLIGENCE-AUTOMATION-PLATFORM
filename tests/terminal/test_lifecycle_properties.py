@@ -32,9 +32,7 @@ class _TerminalLifecycleProperties(RuleBasedStateMachine):
         target_state=st.sampled_from(tuple(TerminalLifecycleState)),
         reason=st.text(alphabet=ascii_letters, min_size=1, max_size=24),
     )
-    def attempt_transition(
-        self, target_state: TerminalLifecycleState, reason: str
-    ) -> None:
+    def attempt_transition(self, target_state: TerminalLifecycleState, reason: str) -> None:
         previous_state = self.machine.state
         previous_history = self.machine.history
         try:
@@ -50,13 +48,8 @@ class _TerminalLifecycleProperties(RuleBasedStateMachine):
         history = self.machine.history
         assert len(history) <= 256
         assert all(item.reason.strip() for item in history)
-        assert all(
-            item.observed_at.utcoffset() == timedelta(0) for item in history
-        )
-        assert all(
-            previous.current is current.previous
-            for previous, current in pairwise(history)
-        )
+        assert all(item.observed_at.utcoffset() == timedelta(0) for item in history)
+        assert all(previous.current is current.previous for previous, current in pairwise(history))
         if history:
             assert self.machine.state is history[-1].current
         else:

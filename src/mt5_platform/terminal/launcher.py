@@ -96,11 +96,7 @@ class TerminalLauncher:
                 if portable:
                     command.append("/portable")
                 command.extend(arguments)
-                flags = (
-                    getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-                    if os.name == "nt"
-                    else 0
-                )
+                flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if os.name == "nt" else 0
                 try:
                     process = self.process_starter(
                         command,
@@ -109,9 +105,7 @@ class TerminalLauncher:
                         creationflags=flags,
                     )
                 except OSError as error:
-                    raise TerminalLaunchError(
-                        "mt5.launch.process_start_failed"
-                    ) from error
+                    raise TerminalLaunchError("mt5.launch.process_start_failed") from error
 
                 deadline = self.monotonic() + startup_timeout
                 while self.monotonic() < deadline:

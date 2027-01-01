@@ -42,9 +42,7 @@ logger = logging.getLogger("mt5_platform.terminal.runtime")
 class WindowController(Protocol):
     def identify(self, login: int, server: str = "") -> None: ...
     def attach(self, terminal_path: str | Path | None = None) -> None: ...
-    def activate_and_maximize(
-        self, timeout_seconds: float = 3.0
-    ) -> WindowObservation: ...
+    def activate_and_maximize(self, timeout_seconds: float = 3.0) -> WindowObservation: ...
     def stop(self) -> None: ...
 
 
@@ -107,9 +105,7 @@ class TerminalRuntime:
         self.on_state_change = on_state_change
         self.on_identity_change = on_identity_change
         self.on_error = on_error
-        self.lifecycle = lifecycle or TerminalLifecycleStateMachine(
-            TerminalLifecycleState.SELECTED
-        )
+        self.lifecycle = lifecycle or TerminalLifecycleStateMachine(TerminalLifecycleState.SELECTED)
         self._window_controller: WindowController | None = None
         self._launch_result: LaunchResult | None = None
         self._monitor: ConnectionMonitor | None = None
@@ -201,9 +197,7 @@ class TerminalRuntime:
         )
         if selected.terminal_path is None:
             raise InstallationSelectionError("mt5.discovery.selected_path_missing")
-        lifecycle = TerminalLifecycleStateMachine(
-            TerminalLifecycleState.DISCOVERED
-        )
+        lifecycle = TerminalLifecycleStateMachine(TerminalLifecycleState.DISCOVERED)
         lifecycle.transition(
             TerminalLifecycleState.SELECTED,
             f"installation_selected:{selected.key}",
@@ -229,13 +223,9 @@ class TerminalRuntime:
         with self._lock:
             if self._launch_result is not None:
                 raise RuntimeErrorState("mt5.runtime.already_started")
-            self.lifecycle.transition(
-                TerminalLifecycleState.LAUNCHING, "terminal_launch_requested"
-            )
+            self.lifecycle.transition(TerminalLifecycleState.LAUNCHING, "terminal_launch_requested")
             try:
-                launch = self.launcher.launch(
-                    self.executable, portable=self.portable
-                )
+                launch = self.launcher.launch(self.executable, portable=self.portable)
                 self._launch_result = launch
                 self._verify_process_identity(launch)
                 self.lifecycle.transition(
@@ -276,9 +266,7 @@ class TerminalRuntime:
                 TerminalLifecycleState.RECOVERING, "terminal_recovery_requested"
             )
             try:
-                launch = self.launcher.launch(
-                    self.executable, portable=self.portable
-                )
+                launch = self.launcher.launch(self.executable, portable=self.portable)
                 self._launch_result = launch
                 self._verify_process_identity(launch)
                 self.lifecycle.transition(
@@ -315,9 +303,7 @@ class TerminalRuntime:
         if launch is None:
             raise RuntimeErrorState("mt5.runtime.not_started")
         if launch.process_stamp is None:
-            return inspect_terminal_status(
-                self.executable, known_pids=(launch.pid,)
-            )
+            return inspect_terminal_status(self.executable, known_pids=(launch.pid,))
         return inspect_terminal_status(
             self.executable,
             known_pids=(launch.pid,),
@@ -325,15 +311,10 @@ class TerminalRuntime:
         )
 
     def _verify_process_identity(self, launch: LaunchResult) -> None:
-        if (
-            launch.process_stamp is None
-            or self.process_stamper(launch.pid) != launch.process_stamp
-        ):
+        if launch.process_stamp is None or self.process_stamper(launch.pid) != launch.process_stamp:
             raise RuntimeErrorState("mt5.runtime.process_identity_unverified")
 
-    def _activate_connection(
-        self, connection: ConnectionSnapshot
-    ) -> WindowObservation:
+    def _activate_connection(self, connection: ConnectionSnapshot) -> WindowObservation:
         if connection.account is None or not connection.connection_ready:
             raise RuntimeErrorState("mt5.runtime.connection_not_verified")
         previous, self._window_controller = self._window_controller, None

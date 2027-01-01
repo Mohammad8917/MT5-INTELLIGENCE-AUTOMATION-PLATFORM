@@ -109,14 +109,10 @@ class DiscoveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             executable = self._install(root)
-            folder, found = resolve_entry_folder(
-                {"InstallLocation": str(executable.parent)}
-            )
+            folder, found = resolve_entry_folder({"InstallLocation": str(executable.parent)})
             self.assertEqual(folder, executable.parent)
             self.assertTrue(found)
-            icon_folder, icon_found = resolve_entry_folder(
-                {"DisplayIcon": f'"{executable}",0'}
-            )
+            icon_folder, icon_found = resolve_entry_folder({"DisplayIcon": f'"{executable}",0'})
             self.assertEqual(icon_folder, executable.parent)
             self.assertTrue(icon_found)
             uninstall_folder, uninstall_found = resolve_entry_folder(
@@ -212,9 +208,7 @@ class DiscoveryTests(unittest.TestCase):
             missing = scan_folder_installs([root / "does-not-exist"])
             self.assertEqual(missing, [])
             found = scan_folder_installs([direct.parent, nested_root])
-            self.assertEqual(
-                {item.terminal_path for item in found}, {direct, nested}
-            )
+            self.assertEqual({item.terminal_path for item in found}, {direct, nested})
             self.assertEqual(len(scan_folder_installs([direct, direct.parent])), 1)
 
     def test_origin_reader_supports_utf16_utf8_and_invalid_content(self) -> None:
@@ -301,9 +295,7 @@ class DiscoveryTests(unittest.TestCase):
             data_root = roaming / "MetaQuotes" / "Terminal"
             data = data_root / "0123456789ABCDEF0123456789ABCDEF"
             data.mkdir(parents=True)
-            (data / "origin.txt").write_text(
-                str(executable.parent), encoding="utf-8"
-            )
+            (data / "origin.txt").write_text(str(executable.parent), encoding="utf-8")
             managed_exe = self._install(app_data / "mt5", "Portable")
             stale_entry = {
                 "DisplayName": "MetaTrader 5 Removed",

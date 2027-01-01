@@ -19,12 +19,8 @@ class WindowIdentityTests(unittest.TestCase):
     def setUp(self) -> None:
         self.old, self.new = "C:/MT5/old/terminal64.exe", "C:/MT5/new/terminal64.exe"
         self.rows = [
-            identity.Window(
-                101, 10, False, False, "111 - Broker-Demo - Old", identity.MAIN_CLASS
-            ),
-            identity.Window(
-                202, 20, True, False, "222 - Broker-Demo - New", identity.MAIN_CLASS
-            ),
+            identity.Window(101, 10, False, False, "111 - Broker-Demo - Old", identity.MAIN_CLASS),
+            identity.Window(202, 20, True, False, "222 - Broker-Demo - New", identity.MAIN_CLASS),
             identity.Window(203, 20, True, True, "Login", "#32770"),
         ]
         self.aliases = {10: self.old, 20: self.old}
@@ -44,9 +40,7 @@ class WindowIdentityTests(unittest.TestCase):
         )
 
     def test_account_title_finds_new_terminal_despite_wrong_executable_path(self) -> None:
-        self.assertEqual(
-            self.select(222), [(202, 20, True, False), (203, 20, True, True)]
-        )
+        self.assertEqual(self.select(222), [(202, 20, True, False), (203, 20, True, True)])
         self.assertEqual(self.select(22), [])  # exact login, not a substring
         self.assertEqual(self.select(222, "Other-Demo"), [])
 
@@ -59,9 +53,7 @@ class WindowIdentityTests(unittest.TestCase):
         )
         for title in titles:
             with self.subTest(title=title):
-                rows = [
-                    identity.Window(202, 20, True, False, title, identity.MAIN_CLASS)
-                ]
+                rows = [identity.Window(202, 20, True, False, title, identity.MAIN_CLASS)]
                 self.assertEqual(
                     identity.select_windows(
                         self.new,
@@ -109,30 +101,24 @@ class WindowIdentityTests(unittest.TestCase):
             )
         ]
         self.assertEqual(
-            identity.select_windows(
-                self.new, 222, "Exness-MT5Real18", rows=rows, executables={}
-            )[0][1],
+            identity.select_windows(self.new, 222, "Exness-MT5Real18", rows=rows, executables={})[
+                0
+            ][1],
             20,
         )
 
     def test_unique_path_fallback_accepts_unnumbered_title_but_refuses_another_account(
         self,
     ) -> None:
-        rows = [
-            identity.Window(202, 20, True, False, "MetaTrader 5", identity.MAIN_CLASS)
-        ]
+        rows = [identity.Window(202, 20, True, False, "MetaTrader 5", identity.MAIN_CLASS)]
         args = dict(rows=rows, executables={20: self.new})
         self.assertEqual(
             identity.select_windows(self.new, 222, "Broker-Demo", **args),
             [(202, 20, True, False)],
         )
         for title in ("333 - Broker-Demo: Live EA", "222 - Other-Demo: Demo"):
-            args["rows"] = [
-                identity.Window(202, 20, True, False, title, identity.MAIN_CLASS)
-            ]
-            self.assertEqual(
-                identity.select_windows(self.new, 222, "Broker-Demo", **args), []
-            )
+            args["rows"] = [identity.Window(202, 20, True, False, title, identity.MAIN_CLASS)]
+            self.assertEqual(identity.select_windows(self.new, 222, "Broker-Demo", **args), [])
         with self.assertRaises(identity.WindowIdentityError):
             identity.select_windows(
                 self.new,
@@ -168,13 +154,11 @@ class WindowIdentityTests(unittest.TestCase):
         )
         controller = terminal_windows.TerminalWindows(self.new)
         controller.identify(222, "Broker-Demo")
-        with patch.object(
-            identity, "enumerate_windows", side_effect=lambda: self.rows
-        ), patch.object(
-            identity.processes, "running_executables", return_value=self.aliases
-        ), patch.object(
-            identity.processes, "process_stamp", return_value=123
-        ) as stamp:
+        with (
+            patch.object(identity, "enumerate_windows", side_effect=lambda: self.rows),
+            patch.object(identity.processes, "running_executables", return_value=self.aliases),
+            patch.object(identity.processes, "process_stamp", return_value=123) as stamp,
+        ):
             controller.attach("C:/MT5/new")
             self.assertEqual(controller._attachment.pid, 20)
             self.rows[1] = identity.Window(
@@ -197,15 +181,11 @@ class WindowIdentityTests(unittest.TestCase):
             self.assertEqual(controller.matching_windows(), [])
 
     def test_worker_reported_path_can_attach_one_unnumbered_existing_terminal(self) -> None:
-        rows = [
-            identity.Window(202, 20, True, False, "MetaTrader 5", identity.MAIN_CLASS)
-        ]
-        with patch.object(
-            identity, "enumerate_windows", return_value=rows
-        ), patch.object(
-            identity.processes, "running_executables", return_value={20: self.new}
-        ), patch.object(
-            identity.processes, "process_stamp", return_value=123
+        rows = [identity.Window(202, 20, True, False, "MetaTrader 5", identity.MAIN_CLASS)]
+        with (
+            patch.object(identity, "enumerate_windows", return_value=rows),
+            patch.object(identity.processes, "running_executables", return_value={20: self.new}),
+            patch.object(identity.processes, "process_stamp", return_value=123),
         ):
             attached = identity.attach_existing(
                 "C:/MT5/missing/terminal64.exe", 222, "Broker-Demo", "C:/MT5/new"
@@ -238,21 +218,17 @@ class WindowIdentityTests(unittest.TestCase):
             identity.select_windows(self.old, rows=self.rows, executables=self.aliases)
 
     def test_non_mt5_window_with_same_title_never_matches(self) -> None:
-        self.rows = [
-            identity.Window(500, 50, True, False, "222 - Broker-Demo", "SomeOtherApp")
-        ]
+        self.rows = [identity.Window(500, 50, True, False, "222 - Broker-Demo", "SomeOtherApp")]
         self.assertEqual(self.select(222), [])
 
     def test_hide_missing_window_raises_instead_of_reporting_success(self) -> None:
         controller = terminal_windows.TerminalWindows(self.new)
         controller.identify(999, "Broker-Demo")
-        with patch.object(
-            identity, "enumerate_windows", return_value=self.rows
-        ), patch.object(
-            identity.processes, "running_executables", return_value=self.aliases
-        ), patch.object(
-            terminal_windows, "_user32"
-        ) as api:
+        with (
+            patch.object(identity, "enumerate_windows", return_value=self.rows),
+            patch.object(identity.processes, "running_executables", return_value=self.aliases),
+            patch.object(terminal_windows, "_user32") as api,
+        ):
             with self.assertRaises(terminal_windows.TerminalWindowError) as caught:
                 controller.hide()
             self.assertEqual(caught.exception.key, "mt5.window.not_found")
@@ -261,12 +237,11 @@ class WindowIdentityTests(unittest.TestCase):
 
     def test_zero_hide_result_only_succeeds_if_the_matched_main_is_already_hidden(self) -> None:
         controller = terminal_windows.TerminalWindows(self.new)
-        with patch.object(controller, "current_pids", return_value={20}), patch.object(
-            controller, "_apply", return_value=0
-        ), patch.object(
-            controller, "matching_windows", return_value=[]
-        ) as matches, patch.object(
-            controller, "_start_monitor"
+        with (
+            patch.object(controller, "current_pids", return_value={20}),
+            patch.object(controller, "_apply", return_value=0),
+            patch.object(controller, "matching_windows", return_value=[]) as matches,
+            patch.object(controller, "_start_monitor"),
         ):
             with self.assertRaises(terminal_windows.TerminalWindowError) as caught:
                 controller.hide()

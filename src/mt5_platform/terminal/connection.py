@@ -122,9 +122,7 @@ class OfficialMetaTrader5Adapter:
                 portable=portable,
             )
         except (OSError, RuntimeError, TypeError) as error:
-            raise MT5ConnectionError(
-                "mt5.api.initialize_failed", self._error(api)
-            ) from error
+            raise MT5ConnectionError("mt5.api.initialize_failed", self._error(api)) from error
         if not initialized:
             raise MT5ConnectionError("mt5.api.initialize_failed", self._error(api))
         self._initialized = True
@@ -132,9 +130,7 @@ class OfficialMetaTrader5Adapter:
         try:
             terminal = api.terminal_info()
             if terminal is None:
-                raise MT5ConnectionError(
-                    "mt5.api.terminal_info_unavailable", self._error(api)
-                )
+                raise MT5ConnectionError("mt5.api.terminal_info_unavailable", self._error(api))
             connected = bool(terminal.connected)
             raw_account = api.account_info()
             account = self._account(raw_account)
@@ -157,9 +153,7 @@ class OfficialMetaTrader5Adapter:
                 and account.company is not None
                 and account.company.casefold() == expected_broker.casefold()
             )
-            freshness, tick_time = self._freshness(
-                api, freshness_symbol, max_tick_age_seconds
-            )
+            freshness, tick_time = self._freshness(api, freshness_symbol, max_tick_age_seconds)
             return ConnectionSnapshot(
                 observed_at=datetime.now(UTC),
                 terminal_path=path,
@@ -184,9 +178,7 @@ class OfficialMetaTrader5Adapter:
             raise
         except (AttributeError, OSError, RuntimeError, TypeError, ValueError) as error:
             self.shutdown()
-            raise MT5ConnectionError(
-                "mt5.api.snapshot_failed", self._error(api)
-            ) from error
+            raise MT5ConnectionError("mt5.api.snapshot_failed", self._error(api)) from error
 
     def observe(
         self,
@@ -213,9 +205,7 @@ class OfficialMetaTrader5Adapter:
         try:
             terminal = api.terminal_info()
             if terminal is None:
-                raise MT5ConnectionError(
-                    "mt5.api.terminal_info_unavailable", self._error(api)
-                )
+                raise MT5ConnectionError("mt5.api.terminal_info_unavailable", self._error(api))
             connected = bool(terminal.connected)
             account = self._account(api.account_info())
             version = self._version(api.version())
@@ -232,9 +222,7 @@ class OfficialMetaTrader5Adapter:
                 and account.company is not None
                 and account.company.casefold() == expected_broker.casefold()
             )
-            freshness, tick_time = self._freshness(
-                api, freshness_symbol, max_tick_age_seconds
-            )
+            freshness, tick_time = self._freshness(api, freshness_symbol, max_tick_age_seconds)
             return ConnectionSnapshot(
                 observed_at=datetime.now(UTC),
                 terminal_path=path,
@@ -257,9 +245,7 @@ class OfficialMetaTrader5Adapter:
         except MT5ConnectionError:
             raise
         except (AttributeError, OSError, RuntimeError, TypeError, ValueError) as error:
-            raise MT5ConnectionError(
-                "mt5.api.snapshot_failed", self._error(api)
-            ) from error
+            raise MT5ConnectionError("mt5.api.snapshot_failed", self._error(api)) from error
 
     @staticmethod
     def _terminal_identity(
@@ -282,9 +268,7 @@ class OfficialMetaTrader5Adapter:
             )
         observed_build = _optional_int(terminal.build)
         build_matches = (
-            version is not None
-            and observed_build is not None
-            and observed_build == version.build
+            version is not None and observed_build is not None and observed_build == version.build
         )
         return observed_path, path_matches, build_matches
 

@@ -112,9 +112,7 @@ class _FakeMT5:
         return (1, "success")
 
     def symbol_info_tick(self, symbol: str) -> SimpleNamespace:
-        return SimpleNamespace(
-            time=datetime.now(UTC).timestamp() - self.tick_age
-        )
+        return SimpleNamespace(time=datetime.now(UTC).timestamp() - self.tick_age)
 
 
 class LifecycleTests(unittest.TestCase):
@@ -363,9 +361,7 @@ class LifecycleTests(unittest.TestCase):
             tempfile.TemporaryDirectory() as directory,
             self.assertRaises(MT5ConnectionError),
         ):
-            OfficialMetaTrader5Adapter(_FakeMT5()).connect(
-                Path(directory) / "wrong.exe"
-            )
+            OfficialMetaTrader5Adapter(_FakeMT5()).connect(Path(directory) / "wrong.exe")
 
     def test_connection_rejects_second_initialize_until_shutdown(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -442,9 +438,7 @@ class LifecycleTests(unittest.TestCase):
             terminal_broker_matches=True,
             terminal_responsive=True,
         )
-        no_account = ConnectionSnapshot(
-            **common, account=None, account_matches=False
-        )
+        no_account = ConnectionSnapshot(**common, account=None, account_matches=False)
         self.assertEqual(machine.observe(no_account), ConnectionState.DEGRADED)
         mismatch = ConnectionSnapshot(
             **common, account=AccountIdentity(456, "Other"), account_matches=False
@@ -524,15 +518,12 @@ class LifecycleTests(unittest.TestCase):
             ),
             patch(
                 "mt5_platform.terminal.window_state.inspect_window",
-                return_value=WindowObservation(
-                    10, 20, WindowState.NOT_RESPONDING, False
-                ),
+                return_value=WindowObservation(10, 20, WindowState.NOT_RESPONDING, False),
             ),
             self.assertRaises(WindowControlError) as caught,
         ):
             activate_and_maximize(Path.cwd() / "MT5" / "terminal64.exe")
         self.assertEqual(caught.exception.key, "mt5.window.not_responding")
-
 
     def test_connection_supervisor_requires_exact_expected_account_identity(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -623,7 +614,6 @@ class LifecycleTests(unittest.TestCase):
             self.assertTrue(snapshot.broker_connected)
             self.assertFalse(snapshot.account_verified)
             adapter.shutdown()
-
 
     def test_runtime_runs_launch_verify_and_window_activation_in_order(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -718,7 +708,6 @@ class LifecycleTests(unittest.TestCase):
             controller.stop.assert_called_once()
             supervisor.close.assert_called_once()
 
-
     def test_monitor_detects_account_identity_change_without_reinitializing(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
@@ -768,9 +757,7 @@ class LifecycleTests(unittest.TestCase):
                 freshness_symbol="EURUSD",
             )
             initial = supervisor.connect()
-            preflight = Mock(
-                return_value=TerminalObservation(executable, (), (), False, False)
-            )
+            preflight = Mock(return_value=TerminalObservation(executable, (), (), False, False))
             with patch.object(
                 supervisor,
                 "refresh",
@@ -900,7 +887,6 @@ class LifecycleTests(unittest.TestCase):
             monitor.stop()
             supervisor.close()
 
-
     def test_monitor_recovers_broker_disconnect_with_bounded_supervisor_policy(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
@@ -943,7 +929,6 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(api.reads, 3)
             self.assertEqual(machine.state, ConnectionState.CONNECTED)
             supervisor.close()
-
 
     def test_runtime_recovery_reuses_launcher_and_reactivates_verified_window(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -1003,9 +988,7 @@ class LifecycleTests(unittest.TestCase):
                 status = runtime.inspect_status()
             self.assertTrue(status.process_running)
             inspect.assert_called_once()
-            self.assertEqual(
-                Path(inspect.call_args.args[0]).resolve(), executable.resolve()
-            )
+            self.assertEqual(Path(inspect.call_args.args[0]).resolve(), executable.resolve())
             self.assertEqual(
                 inspect.call_args.kwargs,
                 {"known_pids": (789,), "known_process_stamps": ((789, 123),)},
@@ -1045,9 +1028,7 @@ class LifecycleTests(unittest.TestCase):
             controller.activate_and_maximize.return_value = WindowObservation(
                 10, 456, WindowState.VISIBLE, True, True
             )
-            with patch(
-                "mt5_platform.terminal.runtime.ConnectionMonitor"
-            ) as monitor_factory:
+            with patch("mt5_platform.terminal.runtime.ConnectionMonitor") as monitor_factory:
                 monitor = monitor_factory.return_value
                 runtime = TerminalRuntime(
                     executable,

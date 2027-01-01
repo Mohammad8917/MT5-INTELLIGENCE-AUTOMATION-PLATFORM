@@ -51,16 +51,22 @@ def read_executable_version(path: Path) -> ExecutableVersion:
 
     version_api = ctypes.WinDLL("version", use_last_error=True)
     version_api.GetFileVersionInfoSizeW.argtypes = [
-        wintypes.LPCWSTR, ctypes.POINTER(wintypes.DWORD)
+        wintypes.LPCWSTR,
+        ctypes.POINTER(wintypes.DWORD),
     ]
     version_api.GetFileVersionInfoSizeW.restype = wintypes.DWORD
     version_api.GetFileVersionInfoW.argtypes = [
-        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.c_void_p,
     ]
     version_api.GetFileVersionInfoW.restype = wintypes.BOOL
     version_api.VerQueryValueW.argtypes = [
-        ctypes.c_void_p, wintypes.LPCWSTR,
-        ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.UINT)
+        ctypes.c_void_p,
+        wintypes.LPCWSTR,
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(wintypes.UINT),
     ]
     version_api.VerQueryValueW.restype = wintypes.BOOL
 
@@ -74,9 +80,7 @@ def read_executable_version(path: Path) -> ExecutableVersion:
 
     value = ctypes.c_void_p()
     length = wintypes.UINT()
-    if not version_api.VerQueryValueW(
-        buffer, "\\", ctypes.byref(value), ctypes.byref(length)
-    ):
+    if not version_api.VerQueryValueW(buffer, "\\", ctypes.byref(value), ctypes.byref(length)):
         raise ExecutableVersionError("mt5.version.fixed_info_unavailable")
     if not value.value or length.value < ctypes.sizeof(_FixedFileInfo):
         raise ExecutableVersionError("mt5.version.fixed_info_invalid")

@@ -122,14 +122,10 @@ class ConnectionSnapshot:
             raise ValueError("terminal_path must be an absolute Path")
         if not isinstance(self.data_freshness, DataFreshness):
             raise ValueError("data_freshness must be a DataFreshness value")
-        if (
-            self.observed_at.tzinfo is None
-            or self.observed_at.utcoffset() != timedelta(0)
-        ):
+        if self.observed_at.tzinfo is None or self.observed_at.utcoffset() != timedelta(0):
             raise ValueError("observed_at must be UTC")
         if self.tick_time_utc is not None and (
-            self.tick_time_utc.tzinfo is None
-            or self.tick_time_utc.utcoffset() != timedelta(0)
+            self.tick_time_utc.tzinfo is None or self.tick_time_utc.utcoffset() != timedelta(0)
         ):
             raise ValueError("tick_time_utc must be UTC")
         if self.expected_login is not None and (
@@ -158,8 +154,7 @@ class ConnectionSnapshot:
         ):
             raise ValueError("account_matches contradicts expected account identity")
         if self.terminal_path_matches and (
-            self.observed_terminal_path is None
-            or not self.observed_terminal_path.is_absolute()
+            self.observed_terminal_path is None or not self.observed_terminal_path.is_absolute()
         ):
             raise ValueError("terminal_path_matches requires an absolute observed path")
         if self.terminal_build_matches and self.terminal_version is None:

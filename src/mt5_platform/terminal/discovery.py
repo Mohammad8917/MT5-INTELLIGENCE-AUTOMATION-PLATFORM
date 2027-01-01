@@ -39,9 +39,7 @@ class DataFolder:
     @property
     def contents(self) -> list[str]:
         return [
-            name
-            for name in ("MQL5", "profiles", "logs", "config")
-            if (self.path / name).is_dir()
+            name for name in ("MQL5", "profiles", "logs", "config") if (self.path / name).is_dir()
         ]
 
 
@@ -105,9 +103,7 @@ def read_uninstall_entries() -> list[dict[str, Any]]:
             ("32", winreg.KEY_WOW64_32KEY),
         ):
             try:
-                root = winreg.OpenKey(
-                    hive, UNINSTALL_KEY, 0, winreg.KEY_READ | view_flag
-                )
+                root = winreg.OpenKey(hive, UNINSTALL_KEY, 0, winreg.KEY_READ | view_flag)
             except OSError:
                 continue
             with root:
@@ -119,9 +115,7 @@ def read_uninstall_entries() -> list[dict[str, Any]]:
                         break
                     index += 1
                     try:
-                        with winreg.OpenKey(
-                            root, sub, 0, winreg.KEY_READ | view_flag
-                        ) as key:
+                        with winreg.OpenKey(root, sub, 0, winreg.KEY_READ | view_flag) as key:
                             values = {
                                 "_key": f"{hive_name}\\{UNINSTALL_KEY}\\{sub}\\view-{view_name}"
                             }
@@ -134,9 +128,7 @@ def read_uninstall_entries() -> list[dict[str, Any]]:
                                 "Publisher",
                             ):
                                 with suppress(OSError):
-                                    values[name] = str(
-                                        winreg.QueryValueEx(key, name)[0]
-                                    )
+                                    values[name] = str(winreg.QueryValueEx(key, name)[0])
                             entries.append(values)
                     except OSError:
                         continue
@@ -390,8 +382,7 @@ def select_installation(
         candidates = [
             item
             for item in candidates
-            if item.terminal_path is not None
-            and normalize(item.terminal_path) == target_key
+            if item.terminal_path is not None and normalize(item.terminal_path) == target_key
         ]
     if selected_id is not None:
         if not selected_id.strip():

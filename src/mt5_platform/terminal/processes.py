@@ -27,19 +27,14 @@ def process_stamp(pid: int) -> int | None:
     api.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
     api.OpenProcess.restype = wintypes.HANDLE
     api.CloseHandle.argtypes = [wintypes.HANDLE]
-    api.GetProcessTimes.argtypes = [wintypes.HANDLE] + [
-        ctypes.POINTER(wintypes.FILETIME)
-    ] * 4
+    api.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
     api.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
     handle = api.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
     if not handle:
         return None
     try:
         exit_code = wintypes.DWORD()
-        if (
-            not api.GetExitCodeProcess(handle, ctypes.byref(exit_code))
-            or exit_code.value != 259
-        ):
+        if not api.GetExitCodeProcess(handle, ctypes.byref(exit_code)) or exit_code.value != 259:
             return None
         created, exited, kernel, user = (wintypes.FILETIME() for _ in range(4))
         if not api.GetProcessTimes(
@@ -92,18 +87,14 @@ def running_executables() -> dict[int, str]:
         try:
             buffer = ctypes.create_unicode_buffer(1024)
             length = wintypes.DWORD(len(buffer))
-            if kernel32.QueryFullProcessImageNameW(
-                handle, 0, buffer, ctypes.byref(length)
-            ):
+            if kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(length)):
                 result[int(pid)] = buffer.value
         finally:
             kernel32.CloseHandle(handle)
     return result
 
 
-def pids_under(
-    folder: str | os.PathLike, processes: dict[int, str] | None = None
-) -> list[int]:
+def pids_under(folder: str | os.PathLike, processes: dict[int, str] | None = None) -> list[int]:
     """Processes whose executable lives inside ``folder``."""
 
     root = normalize(folder).rstrip("\\/") + os.sep

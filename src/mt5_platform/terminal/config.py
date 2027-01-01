@@ -95,9 +95,7 @@ class TerminalConfig:
             executable = config_path.parent / executable
         executable = executable.resolve()
 
-        login = _override(
-            environment, "MT5_EXPECTED_LOGIN", connection.get("expected_login")
-        )
+        login = _override(environment, "MT5_EXPECTED_LOGIN", connection.get("expected_login"))
         if isinstance(login, str):
             try:
                 login = int(login)
@@ -139,9 +137,7 @@ class TerminalConfig:
             "terminal.portable",
         )
         auto_recover = _bool_value(
-            _override(
-                environment, "MT5_AUTO_RECOVER", monitor.get("auto_recover", True)
-            ),
+            _override(environment, "MT5_AUTO_RECOVER", monitor.get("auto_recover", True)),
             "monitor.auto_recover",
         )
         return cls(
@@ -157,9 +153,7 @@ class TerminalConfig:
         )
 
 
-def _section(
-    raw: dict[str, object], name: str, allowed: set[str]
-) -> dict[str, object]:
+def _section(raw: dict[str, object], name: str, allowed: set[str]) -> dict[str, object]:
     value = raw.get(name, {})
     if not isinstance(value, dict):
         raise ValueError(f"{name} must be a TOML table")
@@ -169,9 +163,7 @@ def _section(
     return value
 
 
-def _override(
-    environment: Mapping[str, str], key: str, value: object
-) -> object:
+def _override(environment: Mapping[str, str], key: str, value: object) -> object:
     return environment.get(key, value)
 
 

@@ -120,17 +120,13 @@ def _main_windows(
     attachment: window_identity.Attachment | None = None,
 ) -> list[tuple[int, int]]:
     try:
-        rows = window_identity.select_windows(
-            path, login, server, attachment=attachment
-        )
+        rows = window_identity.select_windows(path, login, server, attachment=attachment)
     except window_identity.WindowIdentityError as error:
         raise WindowControlError(str(error)) from error
     return [(hwnd, pid) for hwnd, pid, _visible, owned in rows if not owned]
 
 
-def inspect_window(
-    hwnd: int, pid: int, *, timeout_ms: int = 1500
-) -> WindowObservation:
+def inspect_window(hwnd: int, pid: int, *, timeout_ms: int = 1500) -> WindowObservation:
     """Inspect a specific HWND, verifying owner PID and bounded responsiveness."""
     if hwnd <= 0 or pid <= 0:
         raise ValueError("hwnd and pid must be positive")
@@ -151,14 +147,10 @@ def inspect_window(
     # WM_NULL with SMTO_ABORTIFHUNG distinguishes a timed-out window from
     # unrelated Win32 failures. A non-timeout failure is UNKNOWN, not a hang.
     ctypes.set_last_error(0)
-    responded = api.SendMessageTimeoutW(
-        hwnd, 0, 0, 0, 0x0002, timeout_ms, ctypes.byref(result)
-    )
+    responded = api.SendMessageTimeoutW(hwnd, 0, 0, 0, 0x0002, timeout_ms, ctypes.byref(result))
     if not responded:
         state = (
-            WindowState.NOT_RESPONDING
-            if ctypes.get_last_error() == 1460
-            else WindowState.UNKNOWN
+            WindowState.NOT_RESPONDING if ctypes.get_last_error() == 1460 else WindowState.UNKNOWN
         )
         return WindowObservation(hwnd, pid, state, False, False)
 
@@ -198,9 +190,7 @@ def activate_and_maximize(
     api = _user32()
     windows = _main_windows(Path(path).resolve(), login, server, attachment)
     if len(windows) != 1:
-        raise WindowControlError(
-            "mt5.window.not_found" if not windows else "mt5.window.ambiguous"
-        )
+        raise WindowControlError("mt5.window.not_found" if not windows else "mt5.window.ambiguous")
     hwnd, pid = windows[0]
     current = inspect_window(hwnd, pid)
     if current.state == WindowState.NOT_RESPONDING:
@@ -223,11 +213,7 @@ def activate_and_maximize(
             raise WindowControlError("mt5.window.not_responding")
         if observed.state == WindowState.UNKNOWN:
             raise WindowControlError("mt5.window.identity_unverified")
-        if (
-            observed.maximized
-            and observed.state == WindowState.VISIBLE
-            and observed.foreground
-        ):
+        if observed.maximized and observed.state == WindowState.VISIBLE and observed.foreground:
             return observed
         sleep(0.05)
     final = inspect_window(hwnd, pid)
@@ -295,6 +281,7 @@ def inspect_terminal_status(
     executable = Path(path).expanduser().resolve()
     if os.name != "nt":
         raise WindowControlError("mt5.window.unsupported")
+
     def same_executable(image: str) -> bool:
         try:
             return os.path.samefile(image, executable)
@@ -303,24 +290,18 @@ def inspect_terminal_status(
 
     pids = tuple(
         sorted(
-            pid
-            for pid, image in processes.running_executables().items()
-            if same_executable(image)
+            pid for pid, image in processes.running_executables().items() if same_executable(image)
         )
     )
     if known_process_stamps:
-        process_running, identity_verified = _known_process_status(
-            known_process_stamps
-        )
+        process_running, identity_verified = _known_process_status(known_process_stamps)
     elif known_pids:
         if any(pid in pids for pid in known_pids):
             process_running, identity_verified = True, None
         else:
             statuses = tuple(_process_alive(pid) for pid in known_pids)
             process_running = (
-                False
-                if statuses and all(status is False for status in statuses)
-                else None
+                False if statuses and all(status is False for status in statuses) else None
             )
             identity_verified = False if process_running is False else None
     elif pids:
@@ -330,9 +311,7 @@ def inspect_terminal_status(
         process_running, identity_verified = None, None
 
     try:
-        windows = tuple(
-            inspect_window(hwnd, pid) for hwnd, pid in _main_windows(executable)
-        )
+        windows = tuple(inspect_window(hwnd, pid) for hwnd, pid in _main_windows(executable))
     except WindowControlError as error:
         if error.key == "mt5.window.not_found":
             windows = ()

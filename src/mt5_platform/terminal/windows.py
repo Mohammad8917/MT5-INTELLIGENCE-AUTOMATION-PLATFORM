@@ -74,9 +74,7 @@ def allow_interactive_terminal(path: str | Path | None = None) -> None:
             controller.show()
         except Exception as error:
             # Keep auto-hide disabled even when Windows cannot restore a window.
-            logger.info(
-                "MT5 setup window restore unavailable: %s", type(error).__name__
-            )
+            logger.info("MT5 setup window restore unavailable: %s", type(error).__name__)
 
 
 @contextmanager
@@ -201,8 +199,7 @@ class TerminalWindows:
         with self._lock:
             if (
                 self._attachment is not None
-                and processes.process_stamp(self._attachment.pid)
-                == self._attachment.stamp
+                and processes.process_stamp(self._attachment.pid) == self._attachment.stamp
             ):
                 return
             self._attachment = window_identity.attach_existing(
@@ -251,9 +248,7 @@ class TerminalWindows:
         if not show:
             self._pids.intersection_update(self.current_pids())
         dialog_pids = {pid for _, pid, visible, owned in windows if visible and owned}
-        self._hidden_windows.intersection_update(
-            (hwnd, pid) for hwnd, pid, _, _ in windows
-        )
+        self._hidden_windows.intersection_update((hwnd, pid) for hwnd, pid, _, _ in windows)
         api = _user32()
         count = 0
         foreground = None
@@ -348,9 +343,7 @@ class TerminalWindows:
             self.hidden = False
             return self._apply(True)
 
-    def activate_and_maximize(
-        self, timeout_seconds: float = 3.0
-    ) -> WindowObservation:
+    def activate_and_maximize(self, timeout_seconds: float = 3.0) -> WindowObservation:
         """Restore, foreground and maximize this controller's exact terminal."""
         from .window_state import activate_and_maximize
 
@@ -397,9 +390,7 @@ class TerminalWindows:
                     if self.hidden:
                         self._apply(False)
             except Exception as error:
-                logger.warning(
-                    "MT5 window control unavailable: %s", type(error).__name__
-                )
+                logger.warning("MT5 window control unavailable: %s", type(error).__name__)
                 return
             self._stop.wait(0.25)
 

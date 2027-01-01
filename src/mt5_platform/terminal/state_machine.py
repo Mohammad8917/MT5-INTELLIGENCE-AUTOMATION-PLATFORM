@@ -99,9 +99,7 @@ class ConnectionStateMachine:
                 ConnectionState.STOPPED,
             }
         ),
-        ConnectionState.FAILED: frozenset(
-            {ConnectionState.RECOVERING, ConnectionState.STOPPED}
-        ),
+        ConnectionState.FAILED: frozenset({ConnectionState.RECOVERING, ConnectionState.STOPPED}),
         ConnectionState.STOPPED: frozenset(),
     }
 
@@ -172,9 +170,7 @@ class ConnectionStateMachine:
             if self._state is not ConnectionState.STOPPED:
                 self._transition(ConnectionState.STOPPED, "supervisor_stopped")
 
-    def _transition(
-        self, target: ConnectionState, reason: str
-    ) -> ConnectionState:
+    def _transition(self, target: ConnectionState, reason: str) -> ConnectionState:
         if target is self._state:
             return self._state
         allowed = self._ALLOWED[self._state]

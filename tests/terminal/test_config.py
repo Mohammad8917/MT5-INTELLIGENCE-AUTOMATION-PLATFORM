@@ -60,12 +60,8 @@ auto_recover = true
             root = Path(directory)
             executable = root / "terminal64.exe"
             executable.write_bytes(b"terminal")
-            text = self._valid_toml(executable).replace(
-                executable.as_posix(), "./terminal64.exe"
-            )
-            config = TerminalConfig.from_toml(
-                self._write_config(root, text), environ={}
-            )
+            text = self._valid_toml(executable).replace(executable.as_posix(), "./terminal64.exe")
+            config = TerminalConfig.from_toml(self._write_config(root, text), environ={})
         self.assertEqual(config.executable, executable.resolve())
 
     def test_environment_overrides_support_string_booleans_and_numbers(self) -> None:
@@ -102,48 +98,34 @@ auto_recover = true
             executable.write_bytes(b"terminal")
             text = self._valid_toml(executable) + "\n[unexpected]\nvalue = 1\n"
             with self.assertRaises(ValueError):
-                TerminalConfig.from_toml(
-                    self._write_config(root, text), environ={}
-                )
+                TerminalConfig.from_toml(self._write_config(root, text), environ={})
             text = self._valid_toml(executable).replace(
                 "portable = false", "portable = false\nunsafe = true"
             )
             with self.assertRaises(ValueError):
-                TerminalConfig.from_toml(
-                    self._write_config(root, text), environ={}
-                )
+                TerminalConfig.from_toml(self._write_config(root, text), environ={})
 
     def test_rejects_missing_required_values_and_invalid_types(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             executable = root / "terminal64.exe"
             executable.write_bytes(b"terminal")
-            text = self._valid_toml(executable).replace(
-                'expected_broker = "Broker Ltd"\n', ""
-            )
+            text = self._valid_toml(executable).replace('expected_broker = "Broker Ltd"\n', "")
+            with self.assertRaises(ValueError):
+                TerminalConfig.from_toml(self._write_config(root, text), environ={})
             with self.assertRaises(ValueError):
                 TerminalConfig.from_toml(
-                    self._write_config(root, text), environ={}
-                )
-            with self.assertRaises(ValueError):
-                TerminalConfig.from_toml(
-                    self._write_config(
-                        root, self._valid_toml(executable)
-                    ),
+                    self._write_config(root, self._valid_toml(executable)),
                     environ={"MT5_EXPECTED_LOGIN": "not-a-number"},
                 )
             with self.assertRaises(ValueError):
                 TerminalConfig.from_toml(
-                    self._write_config(
-                        root, self._valid_toml(executable)
-                    ),
+                    self._write_config(root, self._valid_toml(executable)),
                     environ={"MT5_PORTABLE": "yes"},
                 )
             with self.assertRaises(ValueError):
                 TerminalConfig.from_toml(
-                    self._write_config(
-                        root, self._valid_toml(executable)
-                    ),
+                    self._write_config(root, self._valid_toml(executable)),
                     environ={"MT5_MAX_TICK_AGE_SECONDS": "NaN"},
                 )
 
@@ -183,9 +165,7 @@ auto_recover = true
             {"portable": "true"},
             {"auto_recover": 1},
         ):
-            with self.subTest(changes=changes), self.assertRaises(
-                (TypeError, ValueError)
-            ):
+            with self.subTest(changes=changes), self.assertRaises((TypeError, ValueError)):
                 TerminalConfig(**(valid | changes))
 
     def test_runtime_factory_wires_config_to_launcher_and_supervisor(self) -> None:
@@ -205,8 +185,10 @@ auto_recover = true
                 auto_recover=False,
             )
             adapter = Mock()
+
             def stamper(_pid: int) -> int:
                 return 123
+
             runtime = TerminalRuntime.from_config(
                 config,
                 root / "locks",

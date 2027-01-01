@@ -107,22 +107,15 @@ class ConnectionMonitor:
         if self.preflight is not None:
             status = self.preflight()
             if status.process_running is False:
-                self.supervisor.state_machine.mark_disconnected(
-                    "terminal_process_identity_lost"
-                )
+                self.supervisor.state_machine.mark_disconnected("terminal_process_identity_lost")
                 self._notify_state_change()
                 if not self.auto_recover:
                     raise TerminalProcessExitedError("mt5.monitor.process_exited")
                 snapshot = self.recovery_callback()
                 self._emit_snapshot(snapshot)
                 return snapshot
-            if any(
-                window.state is WindowState.NOT_RESPONDING
-                for window in status.windows
-            ):
-                error = TerminalWindowUnresponsiveError(
-                    "mt5.monitor.window_not_responding"
-                )
+            if any(window.state is WindowState.NOT_RESPONDING for window in status.windows):
+                error = TerminalWindowUnresponsiveError("mt5.monitor.window_not_responding")
                 self.supervisor.state_machine.mark_degraded(str(error))
                 self._notify_state_change()
                 raise error
@@ -138,11 +131,10 @@ class ConnectionMonitor:
             return snapshot
 
         self._emit_snapshot(snapshot)
-        if (
-            self.auto_recover
-            and self.supervisor.state_machine.state
-            in {ConnectionState.DISCONNECTED, ConnectionState.TERMINAL_READY}
-        ):
+        if self.auto_recover and self.supervisor.state_machine.state in {
+            ConnectionState.DISCONNECTED,
+            ConnectionState.TERMINAL_READY,
+        }:
             snapshot = self.recovery_callback()
             self._emit_snapshot(snapshot)
         return snapshot

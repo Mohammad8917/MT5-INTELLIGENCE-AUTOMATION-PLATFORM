@@ -32,8 +32,8 @@ class WindowStateTests(unittest.TestCase):
     ) -> Mock:
         api = Mock()
         api.IsWindow.return_value = True
-        api.GetWindowThreadProcessId.side_effect = (
-            lambda _hwnd, pointer: setattr(pointer._obj, "value", owner_pid) or 1
+        api.GetWindowThreadProcessId.side_effect = lambda _hwnd, pointer: (
+            setattr(pointer._obj, "value", owner_pid) or 1
         )
         api.SendMessageTimeoutW.return_value = send_result
         api.IsWindowVisible.return_value = visible
@@ -44,9 +44,7 @@ class WindowStateTests(unittest.TestCase):
 
     def test_inspect_window_verifies_owner_pid_and_visible_foreground_state(self) -> None:
         api = self._api()
-        with patch(
-            "mt5_platform.terminal.window_state._user32", return_value=api
-        ):
+        with patch("mt5_platform.terminal.window_state._user32", return_value=api):
             result = inspect_window(100, 123)
         self.assertEqual(result.state, WindowState.VISIBLE)
         self.assertTrue(result.maximized)
@@ -59,18 +57,14 @@ class WindowStateTests(unittest.TestCase):
             (True, True, WindowState.MINIMIZED),
         ):
             api = self._api(visible=visible, iconic=iconic)
-            with patch(
-                "mt5_platform.terminal.window_state._user32", return_value=api
-            ):
+            with patch("mt5_platform.terminal.window_state._user32", return_value=api):
                 result = inspect_window(100, 123)
             self.assertEqual(result.state, expected)
             self.assertTrue(result.responsive)
 
     def test_inspect_window_rejects_wrong_owner_pid(self) -> None:
         api = self._api(owner_pid=999)
-        with patch(
-            "mt5_platform.terminal.window_state._user32", return_value=api
-        ):
+        with patch("mt5_platform.terminal.window_state._user32", return_value=api):
             result = inspect_window(100, 123)
         self.assertEqual(result.state, WindowState.UNKNOWN)
         self.assertFalse(result.responsive)
@@ -245,9 +239,7 @@ class WindowStateTests(unittest.TestCase):
     def test_process_alive_returns_unknown_when_open_process_is_denied(self) -> None:
         api = Mock()
         api.OpenProcess.return_value = None
-        with patch(
-            "mt5_platform.terminal.window_state._kernel32", return_value=api
-        ):
+        with patch("mt5_platform.terminal.window_state._kernel32", return_value=api):
             self.assertIsNone(_process_alive(123))
         api.CloseHandle.assert_not_called()
 
@@ -260,9 +252,7 @@ class WindowStateTests(unittest.TestCase):
             (0xFFFFFFFF, None),
         ):
             api.WaitForSingleObject.return_value = wait_result
-            with patch(
-                "mt5_platform.terminal.window_state._kernel32", return_value=api
-            ):
+            with patch("mt5_platform.terminal.window_state._kernel32", return_value=api):
                 self.assertIs(_process_alive(123), expected)
         self.assertEqual(api.CloseHandle.call_count, 3)
 
@@ -284,9 +274,7 @@ class WindowStateTests(unittest.TestCase):
                     return_value=[],
                 ),
             ):
-                result = inspect_terminal_status(
-                    executable, known_process_stamps=((123, 987),)
-                )
+                result = inspect_terminal_status(executable, known_process_stamps=((123, 987),))
             self.assertTrue(result.process_running)
             self.assertTrue(result.process_identity_verified)
             self.assertFalse(result.windows)
@@ -318,13 +306,9 @@ class WindowStateTests(unittest.TestCase):
                         side_effect=WindowControlError("mt5.window.not_found"),
                     ),
                 ):
-                    result = inspect_terminal_status(
-                        executable, known_process_stamps=((123, 987),)
-                    )
+                    result = inspect_terminal_status(executable, known_process_stamps=((123, 987),))
                 self.assertIs(result.process_running, expected_running)
-                self.assertIs(
-                    result.process_identity_verified, expected_identity
-                )
+                self.assertIs(result.process_identity_verified, expected_identity)
                 self.assertEqual(result.windows, ())
 
     def test_inspect_terminal_status_handles_known_pids_without_creation_stamps(self) -> None:

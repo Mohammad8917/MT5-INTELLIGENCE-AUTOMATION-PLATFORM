@@ -39,49 +39,88 @@ class LifecycleTransition:
 class TerminalLifecycleStateMachine:
     _ALLOWED: ClassVar[dict[TerminalLifecycleState, frozenset[TerminalLifecycleState]]] = {
         TerminalLifecycleState.DISCOVERED: frozenset(
-            {TerminalLifecycleState.SELECTED, TerminalLifecycleState.FAILED,
-             TerminalLifecycleState.STOPPED}
+            {
+                TerminalLifecycleState.SELECTED,
+                TerminalLifecycleState.FAILED,
+                TerminalLifecycleState.STOPPED,
+            }
         ),
         TerminalLifecycleState.SELECTED: frozenset(
-            {TerminalLifecycleState.LAUNCHING, TerminalLifecycleState.FAILED,
-             TerminalLifecycleState.STOPPED}
+            {
+                TerminalLifecycleState.LAUNCHING,
+                TerminalLifecycleState.FAILED,
+                TerminalLifecycleState.STOPPED,
+            }
         ),
         TerminalLifecycleState.LAUNCHING: frozenset(
-            {TerminalLifecycleState.PROCESS_STARTED, TerminalLifecycleState.FAILED,
-             TerminalLifecycleState.STOPPED}
+            {
+                TerminalLifecycleState.PROCESS_STARTED,
+                TerminalLifecycleState.FAILED,
+                TerminalLifecycleState.STOPPED,
+            }
         ),
         TerminalLifecycleState.PROCESS_STARTED: frozenset(
-            {TerminalLifecycleState.WINDOW_READY, TerminalLifecycleState.CONNECTING,
-             TerminalLifecycleState.FAILED, TerminalLifecycleState.STOPPED}
+            {
+                TerminalLifecycleState.WINDOW_READY,
+                TerminalLifecycleState.CONNECTING,
+                TerminalLifecycleState.FAILED,
+                TerminalLifecycleState.STOPPED,
+            }
         ),
         TerminalLifecycleState.WINDOW_READY: frozenset(
-            {TerminalLifecycleState.CONNECTING, TerminalLifecycleState.CONNECTED,
-             TerminalLifecycleState.FAILED, TerminalLifecycleState.STOPPED}
+            {
+                TerminalLifecycleState.CONNECTING,
+                TerminalLifecycleState.CONNECTED,
+                TerminalLifecycleState.FAILED,
+                TerminalLifecycleState.STOPPED,
+            }
         ),
         TerminalLifecycleState.CONNECTING: frozenset(
-            {TerminalLifecycleState.WINDOW_READY, TerminalLifecycleState.CONNECTED,
-             TerminalLifecycleState.DEGRADED, TerminalLifecycleState.DISCONNECTED,
-             TerminalLifecycleState.FAILED, TerminalLifecycleState.STOPPED}
+            {
+                TerminalLifecycleState.WINDOW_READY,
+                TerminalLifecycleState.CONNECTED,
+                TerminalLifecycleState.DEGRADED,
+                TerminalLifecycleState.DISCONNECTED,
+                TerminalLifecycleState.FAILED,
+                TerminalLifecycleState.STOPPED,
+            }
         ),
         TerminalLifecycleState.CONNECTED: frozenset(
-            {TerminalLifecycleState.DEGRADED, TerminalLifecycleState.DISCONNECTED,
-             TerminalLifecycleState.RECOVERING, TerminalLifecycleState.FAILED,
-             TerminalLifecycleState.STOPPED}
+            {
+                TerminalLifecycleState.DEGRADED,
+                TerminalLifecycleState.DISCONNECTED,
+                TerminalLifecycleState.RECOVERING,
+                TerminalLifecycleState.FAILED,
+                TerminalLifecycleState.STOPPED,
+            }
         ),
         TerminalLifecycleState.DEGRADED: frozenset(
-            {TerminalLifecycleState.CONNECTED, TerminalLifecycleState.DISCONNECTED,
-             TerminalLifecycleState.RECOVERING, TerminalLifecycleState.FAILED,
-             TerminalLifecycleState.STOPPED}
+            {
+                TerminalLifecycleState.CONNECTED,
+                TerminalLifecycleState.DISCONNECTED,
+                TerminalLifecycleState.RECOVERING,
+                TerminalLifecycleState.FAILED,
+                TerminalLifecycleState.STOPPED,
+            }
         ),
         TerminalLifecycleState.DISCONNECTED: frozenset(
-            {TerminalLifecycleState.RECOVERING, TerminalLifecycleState.FAILED,
-             TerminalLifecycleState.STOPPED}
+            {
+                TerminalLifecycleState.RECOVERING,
+                TerminalLifecycleState.FAILED,
+                TerminalLifecycleState.STOPPED,
+            }
         ),
         TerminalLifecycleState.RECOVERING: frozenset(
-            {TerminalLifecycleState.PROCESS_STARTED, TerminalLifecycleState.CONNECTING,
-             TerminalLifecycleState.WINDOW_READY, TerminalLifecycleState.CONNECTED,
-             TerminalLifecycleState.DEGRADED, TerminalLifecycleState.DISCONNECTED,
-             TerminalLifecycleState.FAILED, TerminalLifecycleState.STOPPED}
+            {
+                TerminalLifecycleState.PROCESS_STARTED,
+                TerminalLifecycleState.CONNECTING,
+                TerminalLifecycleState.WINDOW_READY,
+                TerminalLifecycleState.CONNECTED,
+                TerminalLifecycleState.DEGRADED,
+                TerminalLifecycleState.DISCONNECTED,
+                TerminalLifecycleState.FAILED,
+                TerminalLifecycleState.STOPPED,
+            }
         ),
         TerminalLifecycleState.FAILED: frozenset(
             {TerminalLifecycleState.RECOVERING, TerminalLifecycleState.STOPPED}
@@ -107,9 +146,7 @@ class TerminalLifecycleStateMachine:
         with self._lock:
             return tuple(self._history)
 
-    def transition(
-        self, target: TerminalLifecycleState, reason: str
-    ) -> TerminalLifecycleState:
+    def transition(self, target: TerminalLifecycleState, reason: str) -> TerminalLifecycleState:
         if not reason.strip():
             raise ValueError("transition reason is required")
         with self._lock:

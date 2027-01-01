@@ -49,11 +49,7 @@ def _account_pattern(login: int, server: str) -> re.Pattern[str]:
     # Server names may contain word characters, dots and dashes. Everything
     # else (including the colon used by demo accounts) is a valid delimiter.
     return re.compile(
-        r"^\s*"
-        + re.escape(str(login))
-        + r"\s*-\s*"
-        + re.escape(server)
-        + r"(?![\w.-])",
+        r"^\s*" + re.escape(str(login)) + r"\s*-\s*" + re.escape(server) + r"(?![\w.-])",
         re.I,
     )
 
@@ -62,14 +58,10 @@ def _safe_title(title: str, login: int | None, server: str) -> bool:
     account = re.match(r"^\s*(\d+)\s*(?:-|:)", title)
     if account is None or login is None:
         return True
-    return int(account[1]) == int(login) and bool(
-        _account_pattern(login, server).search(title)
-    )
+    return int(account[1]) == int(login) and bool(_account_pattern(login, server).search(title))
 
 
-def _not_found(
-    path: str | Path, login: int | None, server: str, mains: Sequence[Window]
-) -> None:
+def _not_found(path: str | Path, login: int | None, server: str, mains: Sequence[Window]) -> None:
     candidates = tuple((w.hwnd, w.pid, w.title[:200]) for w in mains[:12])
     state = (login, server, candidates)
     with _lock:
@@ -142,9 +134,7 @@ def enumerate_windows() -> list[Window]:
 
     def collect_window(hwnd: int, _param: int) -> bool:
         pid = wintypes.DWORD()
-        title, name = ctypes.create_unicode_buffer(2048), ctypes.create_unicode_buffer(
-            256
-        )
+        title, name = ctypes.create_unicode_buffer(2048), ctypes.create_unicode_buffer(256)
         api.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
         api.GetClassNameW(hwnd, name, len(name))
         if name.value == MAIN_CLASS:
@@ -223,9 +213,7 @@ def select_windows(
     mains = [w for w in rows if not w.owned and w.class_name == MAIN_CLASS]
     pid = launched_pid(path) if pid is None else pid
     selected = [
-        w
-        for w in mains
-        if pid is not None and w.pid == pid and _safe_title(w.title, login, server)
+        w for w in mains if pid is not None and w.pid == pid and _safe_title(w.title, login, server)
     ]
     if (
         not selected
@@ -245,9 +233,7 @@ def select_windows(
         pattern = _account_pattern(login, server)
         selected = [w for w in mains if pattern.search(w.title)]
     if not selected:
-        executables = (
-            processes.running_executables() if executables is None else executables
-        )
+        executables = processes.running_executables() if executables is None else executables
         wanted = {p for p, exe in executables.items() if _key(exe) == _key(path)}
         path_matches = [w for w in mains if w.pid in wanted]
         if len(wanted) > 1 and path_matches:
