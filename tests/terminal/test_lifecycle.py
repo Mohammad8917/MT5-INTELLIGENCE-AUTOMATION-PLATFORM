@@ -566,6 +566,7 @@ class LifecycleTests(unittest.TestCase):
                 supervisor,
                 window_factory=lambda _path: controller,
                 process_stamper=lambda _pid: 123,
+                monitor_enabled=False,
             )
             result = runtime.start()
             self.assertEqual(result.launch, launch)
@@ -614,6 +615,7 @@ class LifecycleTests(unittest.TestCase):
                 supervisor,
                 window_factory=lambda _path: controller,
                 process_stamper=lambda _pid: 123,
+                monitor_enabled=False,
             )
             with self.assertRaises(RuntimeError):
                 runtime.start()
