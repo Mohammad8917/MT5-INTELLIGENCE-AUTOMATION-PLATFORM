@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -61,6 +62,8 @@ class TerminalRuntimeResult:
         return (
             self.connection.connection_ready
             and self.launch.process_stamp is not None
+            and processes.normalize(self.connection.terminal_path)
+            == processes.normalize(self.launch.executable)
             and self.window.pid == self.launch.pid
             and self.window.responsive
             and self.window.state is WindowState.VISIBLE
@@ -90,8 +93,13 @@ class TerminalRuntime:
         on_error: Callable[[Exception], None] | None = None,
         lifecycle: TerminalLifecycleStateMachine | None = None,
     ) -> None:
-        if monitor_interval_seconds <= 0:
-            raise ValueError("monitor_interval_seconds must be positive")
+        if (
+            isinstance(monitor_interval_seconds, bool)
+            or not isinstance(monitor_interval_seconds, (int, float))
+            or not math.isfinite(monitor_interval_seconds)
+            or monitor_interval_seconds <= 0
+        ):
+            raise ValueError("monitor_interval_seconds must be finite and positive")
         self.executable = Path(executable).expanduser().resolve()
         self.launcher = launcher
         self.supervisor = supervisor
@@ -171,7 +179,7 @@ class TerminalRuntime:
         environ: dict[str, str] | None = None,
         process_lister: Callable[[], dict[int, str]] | None = None,
         with_sizes: bool = False,
-        portable: bool = False,
+        portable: bool | None = None,
         window_factory: Callable[[str], WindowController] = TerminalWindows,
         process_stamper: Callable[[int], int | None] = processes.process_stamp,
         monitor_enabled: bool = True,
@@ -197,6 +205,37 @@ class TerminalRuntime:
         )
         if selected.terminal_path is None:
             raise InstallationSelectionError("mt5.discovery.selected_path_missing")
+
+        configured_instances = [
+            instance
+            for instance in instances
+            if processes.normalize(Path(instance.terminal_path))
+            == processes.normalize(selected.terminal_path)
+        ]
+        selected_instance: TerminalInstance | None = None
+        if selected_id is not None:
+            matches = [instance for instance in configured_instances if instance.id == selected_id]
+            if len(matches) != 1:
+                raise InstallationSelectionError("mt5.discovery.configured_instance_not_unique")
+            selected_instance = matches[0]
+        elif len(configured_instances) > 1:
+            raise InstallationSelectionError("mt5.discovery.configured_instance_ambiguous")
+        elif configured_instances:
+            selected_instance = configured_instances[0]
+
+        if processes.normalize(supervisor.terminal_path) != processes.normalize(selected.terminal_path):
+            raise InstallationSelectionError("mt5.discovery.supervisor_path_mismatch")
+        if selected_instance is not None and selected_instance.login is not None:
+            if (
+                supervisor.expected_login != selected_instance.login
+                or supervisor.expected_server.casefold() != selected_instance.server.casefold()
+            ):
+                raise InstallationSelectionError("mt5.discovery.supervisor_account_mismatch")
+        if portable is None:
+            portable = selected_instance.portable if selected_instance is not None else False
+        elif not isinstance(portable, bool):
+            raise ValueError("portable override must be a boolean")
+
         lifecycle = TerminalLifecycleStateMachine(TerminalLifecycleState.DISCOVERED)
         lifecycle.transition(
             TerminalLifecycleState.SELECTED,
@@ -236,7 +275,9 @@ class TerminalRuntime:
                     TerminalLifecycleState.CONNECTING, "broker_connection_requested"
                 )
                 connection = self.supervisor.connect()
+                self._verify_connection_target(connection)
                 window = self._activate_connection(connection)
+                self._verify_process_identity(launch)
                 self.lifecycle.transition(
                     TerminalLifecycleState.WINDOW_READY,
                     f"terminal_window_verified:{window.hwnd}",
@@ -278,7 +319,9 @@ class TerminalRuntime:
                     "recovery_connection_requested",
                 )
                 connection = self.supervisor.recover()
+                self._verify_connection_target(connection)
                 window = self._activate_connection(connection)
+                self._verify_process_identity(launch)
                 self.lifecycle.transition(
                     TerminalLifecycleState.WINDOW_READY,
                     f"recovery_window_verified:{window.hwnd}",
@@ -309,6 +352,10 @@ class TerminalRuntime:
             known_pids=(launch.pid,),
             known_process_stamps=((launch.pid, launch.process_stamp),),
         )
+
+    def _verify_connection_target(self, connection: ConnectionSnapshot) -> None:
+        if processes.normalize(connection.terminal_path) != processes.normalize(self.executable):
+            raise RuntimeErrorState("mt5.runtime.connection_terminal_mismatch")
 
     def _verify_process_identity(self, launch: LaunchResult) -> None:
         if launch.process_stamp is None or self.process_stamper(launch.pid) != launch.process_stamp:

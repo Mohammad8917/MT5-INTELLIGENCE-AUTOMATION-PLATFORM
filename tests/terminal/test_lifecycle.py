@@ -211,12 +211,12 @@ class LifecycleTests(unittest.TestCase):
                 launcher.launch(executable)
             self.assertEqual(caught.exception.key, "mt5.launch.process_exited_early")
 
-    def test_launch_rejects_invalid_arguments(self) -> None:
+    def test_launch_does_not_expose_caller_supplied_arguments(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             launcher = TerminalLauncher(Path(directory) / "locks")
-            with self.assertRaises(ValueError):
-                launcher.launch(executable, arguments=("bad\x00arg",))
+            with self.assertRaises(TypeError):
+                getattr(launcher, "launch")(executable, arguments=("/login:123456",))
 
     def test_launch_lock_releases_and_can_be_reacquired(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -1052,6 +1052,98 @@ class LifecycleTests(unittest.TestCase):
                 monitor.start.assert_called_once()
                 runtime.close()
                 monitor.stop.assert_called_once()
+
+    def test_runtime_rejects_connection_snapshot_from_another_terminal(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            executable = self._executable(directory)
+            other = root / "Other"
+            other.mkdir()
+            other_executable = self._executable(str(other))
+            snapshot = ConnectionSnapshot(
+                observed_at=datetime.now(UTC),
+                terminal_path=other_executable,
+                terminal_version=TerminalVersion(500, 0, 4600),
+                terminal_connected=True,
+                account=AccountIdentity(123456, "Broker-Demo", company="Broker Ltd"),
+                expected_login=123456,
+                expected_server="Broker-Demo",
+                expected_broker="Broker Ltd",
+                account_matches=True,
+                data_freshness=DataFreshness.FRESH,
+                tick_time_utc=datetime.now(UTC),
+                last_error=None,
+                observed_terminal_path=other_executable.parent,
+                terminal_path_matches=True,
+                terminal_build_matches=True,
+                terminal_broker_matches=True,
+                terminal_responsive=True,
+            )
+            launcher = Mock()
+            launcher.launch.return_value = SimpleNamespace(
+                executable=executable, pid=456, reused_existing=False, process_stamp=123
+            )
+            supervisor = Mock()
+            supervisor.connect.return_value = snapshot
+            window_factory = Mock()
+            runtime = TerminalRuntime(
+                executable,
+                launcher,
+                supervisor,
+                window_factory=window_factory,
+                process_stamper=lambda _pid: 123,
+                monitor_enabled=False,
+            )
+            with self.assertRaisesRegex(RuntimeError, "connection_terminal_mismatch"):
+                runtime.start()
+            window_factory.assert_not_called()
+            supervisor.close.assert_called_once()
+
+    def test_runtime_revalidates_process_creation_stamp_after_window_activation(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            snapshot = ConnectionSnapshot(
+                observed_at=datetime.now(UTC),
+                terminal_path=executable,
+                terminal_version=TerminalVersion(500, 0, 4600),
+                terminal_connected=True,
+                account=AccountIdentity(123456, "Broker-Demo", company="Broker Ltd"),
+                expected_login=123456,
+                expected_server="Broker-Demo",
+                expected_broker="Broker Ltd",
+                account_matches=True,
+                data_freshness=DataFreshness.FRESH,
+                tick_time_utc=datetime.now(UTC),
+                last_error=None,
+                observed_terminal_path=executable.parent,
+                terminal_path_matches=True,
+                terminal_build_matches=True,
+                terminal_broker_matches=True,
+                terminal_responsive=True,
+            )
+            launcher = Mock()
+            launcher.launch.return_value = SimpleNamespace(
+                executable=executable, pid=456, reused_existing=False, process_stamp=123
+            )
+            supervisor = Mock()
+            supervisor.connect.return_value = snapshot
+            controller = Mock()
+            controller.activate_and_maximize.return_value = WindowObservation(
+                10, 456, WindowState.VISIBLE, True, True
+            )
+            stamps = iter((123, 456))
+            runtime = TerminalRuntime(
+                executable,
+                launcher,
+                supervisor,
+                window_factory=lambda _path: controller,
+                process_stamper=lambda _pid: next(stamps),
+                monitor_enabled=False,
+            )
+            with self.assertRaisesRegex(RuntimeError, "process_identity_unverified"):
+                runtime.start()
+            controller.stop.assert_called_once()
+            supervisor.close.assert_called_once()
 
     def test_runtime_rejects_recovery_before_start(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

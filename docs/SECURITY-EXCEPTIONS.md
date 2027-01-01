@@ -13,10 +13,10 @@ not waive the underlying security requirement.
   sequence and explicitly sets `shell=False`; it does not invoke a shell or
   interpolate a command string.
 - **Controls:** The executable path is resolved and validated before launch;
-  arguments are passed as separate argv elements; NUL characters are rejected;
-  the process identity is checked after launch; the B404 suppression is limited
-  to the import line. No Bandit rule is globally disabled.
-- **Separate open control:** The launch API's arbitrary argument surface must
-  remain restricted to non-secret, explicitly supported MT5 switches. This
-  exception does not approve passing credentials or secrets on the command line.
-- **Approval:** Technical manager review, 2027-01-01.
+  the only caller-controlled launch mode is the boolean `portable` option,
+  translated internally to the fixed `/portable` switch. The public launcher
+  API accepts no arbitrary argument list, so credentials or unreviewed switches
+  cannot be injected through that surface. Process identity is checked after
+  launch; the B404 suppression is limited to the import line. No Bandit rule is
+  globally disabled.
+- **Approval:** Technical manager review, 2027-01-02.

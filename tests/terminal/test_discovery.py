@@ -343,6 +343,11 @@ class DiscoveryTests(unittest.TestCase):
                 terminal_path=executable,
                 configured_ids=["primary"],
             )
+            supervisor = Mock(
+                terminal_path=executable.resolve(),
+                expected_login=None,
+                expected_server="",
+            )
             with patch(
                 "mt5_platform.terminal.runtime.discover",
                 return_value=[installation],
@@ -351,7 +356,7 @@ class DiscoveryTests(unittest.TestCase):
                     [TerminalInstance("primary", "Primary", str(executable))],
                     root,
                     Mock(),
-                    Mock(),
+                    supervisor,
                     selected_id="primary",
                     monitor_enabled=False,
                 )
@@ -363,6 +368,82 @@ class DiscoveryTests(unittest.TestCase):
             )
             runtime.close()
             self.assertEqual(runtime.lifecycle.state, TerminalLifecycleState.STOPPED)
+
+    def test_runtime_factory_preserves_portable_mode_and_checks_account_identity(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            executable = self._install(root, "Portable")
+            instance = TerminalInstance(
+                "portable",
+                "Portable",
+                str(executable),
+                portable=True,
+                login=123456,
+                server="Broker-Demo",
+            )
+            installation = Installation(
+                name="Portable",
+                install_dir=executable.parent,
+                terminal_path=executable,
+                configured_ids=["portable"],
+            )
+            supervisor = Mock(
+                terminal_path=executable.resolve(),
+                expected_login=123456,
+                expected_server="Broker-Demo",
+            )
+            with patch(
+                "mt5_platform.terminal.runtime.discover",
+                return_value=[installation],
+            ):
+                runtime = TerminalRuntime.from_discovery(
+                    [instance], root, Mock(), supervisor, selected_id="portable", monitor_enabled=False
+                )
+            self.assertTrue(runtime.portable)
+            runtime.close()
+
+    def test_runtime_factory_rejects_multiple_configured_instances_without_id(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            executable = self._install(root, "Shared")
+            instances = [
+                TerminalInstance("demo", "Demo", str(executable), login=123456, server="Broker-Demo"),
+                TerminalInstance("live", "Live", str(executable), login=654321, server="Broker-Live"),
+            ]
+            installation = Installation(
+                name="Shared",
+                install_dir=executable.parent,
+                terminal_path=executable,
+                configured_ids=["demo", "live"],
+            )
+            supervisor = Mock(
+                terminal_path=executable.resolve(),
+                expected_login=123456,
+                expected_server="Broker-Demo",
+            )
+            with (
+                patch("mt5_platform.terminal.runtime.discover", return_value=[installation]),
+                self.assertRaisesRegex(InstallationSelectionError, "configured_instance_ambiguous"),
+            ):
+                TerminalRuntime.from_discovery(instances, root, Mock(), supervisor, monitor_enabled=False)
+
+    def test_runtime_factory_rejects_supervisor_target_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            executable = self._install(root, "Selected")
+            other = self._install(root, "Other")
+            installation = Installation(
+                name="Selected",
+                install_dir=executable.parent,
+                terminal_path=executable,
+            )
+            with (
+                patch("mt5_platform.terminal.runtime.discover", return_value=[installation]),
+                self.assertRaisesRegex(InstallationSelectionError, "supervisor_path_mismatch"),
+            ):
+                TerminalRuntime.from_discovery(
+                    [], root, Mock(), Mock(terminal_path=other), monitor_enabled=False
+                )
 
     def test_runtime_factory_refuses_ambiguous_discovery(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

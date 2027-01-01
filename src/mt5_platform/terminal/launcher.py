@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import os
 
 # SEC-EXC-001: argv-only Popen with shell=False; see docs/SECURITY-EXCEPTIONS.md.
 import subprocess  # nosec B404
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -66,16 +67,20 @@ class TerminalLauncher:
         executable: Path,
         *,
         portable: bool = False,
-        arguments: Sequence[str] = (),
         startup_timeout: float = 10.0,
     ) -> LaunchResult:
         target = Path(executable).expanduser().resolve()
         if not target.is_file() or target.name.lower() != "terminal64.exe":
             raise TerminalLaunchError("mt5.launch.invalid_executable")
-        if startup_timeout <= 0:
-            raise ValueError("startup_timeout must be positive")
-        if any(not isinstance(arg, str) or "\x00" in arg for arg in arguments):
-            raise ValueError("arguments must be NUL-free strings")
+        if not isinstance(portable, bool):
+            raise ValueError("portable must be a boolean")
+        if (
+            isinstance(startup_timeout, bool)
+            or not isinstance(startup_timeout, (int, float))
+            or not math.isfinite(startup_timeout)
+            or startup_timeout <= 0
+        ):
+            raise ValueError("startup_timeout must be finite and positive")
 
         lock_digest = hashlib.sha256(processes.normalize(target).encode("utf-8"))
         lock_name = f"{lock_digest.hexdigest()}.lock"
@@ -97,7 +102,6 @@ class TerminalLauncher:
                 command = [str(target)]
                 if portable:
                     command.append("/portable")
-                command.extend(arguments)
                 flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if os.name == "nt" else 0
                 try:
                     process = self.process_starter(

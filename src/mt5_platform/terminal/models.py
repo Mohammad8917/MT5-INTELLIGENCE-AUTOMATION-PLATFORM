@@ -27,9 +27,26 @@ class TerminalInstance:
     server: str = ""
 
     def __post_init__(self) -> None:
-        if not self.id.strip() or not self.name.strip() or not self.terminal_path.strip():
+        if (
+            not isinstance(self.id, str)
+            or not self.id.strip()
+            or not isinstance(self.name, str)
+            or not self.name.strip()
+            or not isinstance(self.terminal_path, str)
+            or not self.terminal_path.strip()
+        ):
             raise ValueError("terminal instance id, name, and path are required")
-        if self.login is not None and self.login <= 0:
-            raise ValueError("terminal instance login must be positive")
-        if self.login is not None and not self.server.strip():
+        if not isinstance(self.portable, bool):
+            raise ValueError("terminal instance portable must be a boolean")
+        if self.login is not None and (
+            isinstance(self.login, bool)
+            or not isinstance(self.login, int)
+            or self.login <= 0
+        ):
+            raise ValueError("terminal instance login must be a positive integer")
+        if self.login is not None and (
+            not isinstance(self.server, str) or not self.server.strip()
+        ):
             raise ValueError("terminal instance server is required when login is set")
+        if self.login is None and not isinstance(self.server, str):
+            raise ValueError("terminal instance server must be a string")
