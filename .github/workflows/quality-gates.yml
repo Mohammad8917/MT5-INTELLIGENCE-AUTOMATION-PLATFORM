@@ -54,9 +54,7 @@ jobs:
     needs: resolve
     if: >-
       always() &&
-      needs.resolve.result == 'success' &&
-      (needs.persist-lock.result == 'success' || needs.persist-lock.result == 'skipped') &&
-      needs.format.result == 'success'
+      needs.resolve.result == 'success'
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
@@ -67,7 +65,6 @@ jobs:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.format.outputs.commit_sha }}
           persist-credentials: false
       - name: Download resolved lockfile
         uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
