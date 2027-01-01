@@ -365,11 +365,16 @@ jobs:
             throw "Unable to retrieve Mutmut 3.10.0 results"
           }
           $results | Set-Content -Path mutation-results.txt -Encoding utf8
-          $mutantLines = @($results | Where-Object { $_ -match '^\s{4,}\S.*:\s+\S.*$' })
+          $sample = @("    sample.killed: killed", "    sample.no_tests: no tests", "    sample.survived: survived")
+          $sampleMutants = @($sample | Where-Object { $_ -match "^\s{4,}\S.*:\s+\S.*$" })
+          $sampleNotKilled = @($sampleMutants | Where-Object { $_ -notmatch "^\s{4,}\S.*:\s+killed\s*$" })
+          if ($sampleMutants.Count -ne 3 -or $sampleNotKilled.Count -ne 2) {
+            throw "Mutation result parser self-test failed for multi-word statuses"
+          }
           if ($mutantLines.Count -eq 0) {
             throw "Mutation testing produced no mutant result records"
           }
-          $notKilled = @($mutantLines | Where-Object { $_ -notmatch ':\s+killed\s*$' })
+          $notKilled = @($mutantLines | Where-Object { $_ -notmatch "^\s{4,}\S.*:\s+killed\s*$" })
           if ($notKilled.Count -gt 0) {
             Write-Output $notKilled
             throw "Mutation testing left mutants alive, skipped, timed out, untested, or unclassified"
