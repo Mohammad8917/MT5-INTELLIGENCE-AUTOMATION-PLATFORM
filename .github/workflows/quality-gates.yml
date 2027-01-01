@@ -230,7 +230,17 @@ jobs:
         run: uv run --frozen ruff format --check src tests
       - name: Unit, property and branch-coverage tests
         if: ${{ !cancelled() }}
-        run: uv run --frozen pytest --cov=mt5_platform --cov-branch --cov-report=term-missing --cov-report=xml --cov-fail-under=100
+        run: uv run --frozen pytest --cov=mt5_platform --cov-branch --cov-report=term-missing --cov-report=xml --cov-fail-under=100 --cov-report=html:htmlcov
+      - name: Upload coverage evidence
+        if: ${{ !cancelled() && matrix.python-version == '3.13' }}
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: coverage-python-${{ matrix.python-version }}-${{ github.sha }}
+          path: |
+            coverage.xml
+            htmlcov/
+          if-no-files-found: warn
+          retention-days: 30
       - name: Bandit security scan
         if: ${{ !cancelled() }}
         run: uv run --frozen bandit -r src
@@ -277,6 +287,18 @@ jobs:
       - name: Build wheel
         if: ${{ !cancelled() && matrix.python-version == '3.13' }}
         run: uv build
+      - name: Verify third-party license and NOTICE files in distributions
+        if: ${{ !cancelled() && matrix.python-version == '3.13' }}
+        run: >-
+          uv run python -c "import glob, tarfile, zipfile; required=('ZoneTrading-Apache-2.0.txt','ZoneTrading-NOTICE.txt'); wheel=zipfile.ZipFile(glob.glob('dist/*.whl')[0]); wheel_files=wheel.namelist(); sdist=tarfile.open(glob.glob('dist/*.tar.gz')[0]); sdist_files=sdist.getnames(); assert all(any(p.endswith(name) for p in wheel_files) for name in required), 'wheel is missing third-party license/NOTICE'; assert all(any(p.endswith(name) for p in sdist_files) for name in required), 'sdist is missing third-party license/NOTICE'; print('Third-party license and NOTICE files are present in wheel and sdist')"
+      - name: Upload build artifacts
+        if: ${{ !cancelled() && matrix.python-version == '3.13' }}
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: distributions-python-${{ matrix.python-version }}-${{ github.sha }}
+          path: dist/
+          if-no-files-found: warn
+          retention-days: 30
 
   secret-scan:
     name: Secret scanning
@@ -363,7 +385,7 @@ jobs:
             "Mutation validation step outcome: ${{ steps.mutation.outcome }}"
           )
           if (Test-Path mutation-results.txt) {
-            $count = @(Get-Content mutation-results.txt | Where-Object { $_ -match '^\s{4,}\S.*:\s+\S.*$' }).Count
+            $count = @(Get-Content mutation-results.txt | ForEach-Object { $_.TrimStart([char]0xFEFF) } | Where-Object { $_ -match '^\s{4,}\S.*:\s+\S.*$' }).Count
             $summary += "Mutant result records: $count"
             $summary += "Full per-mutant results: mutation-results.txt"
           } else {
