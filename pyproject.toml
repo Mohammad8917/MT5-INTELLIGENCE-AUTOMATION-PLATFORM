@@ -69,7 +69,7 @@ select = ["E", "F", "W", "I", "B", "UP", "ANN", "SIM", "RUF"]
 ignore = ["E501"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**/*.py" = ["ANN001", "ANN201", "ANN202"]
+"tests/**/*.py" = ["ANN"]
 
 [tool.mypy]
 files = ["src"]

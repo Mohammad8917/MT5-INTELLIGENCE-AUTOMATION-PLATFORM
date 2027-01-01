@@ -1,11 +1,11 @@
 """Adapted upstream tests for exact MT5 window identity and PID safety."""
 
-import unittest
 import os
+import unittest
 from unittest.mock import Mock, patch
 
-from mt5_platform.terminal import windows as terminal_windows
 from mt5_platform.terminal import window_identity as identity
+from mt5_platform.terminal import windows as terminal_windows
 
 
 

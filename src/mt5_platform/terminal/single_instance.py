@@ -67,7 +67,7 @@ class LaunchLock:
         finally:
             stream.close()
 
-    def __enter__(self) -> "LaunchLock":
+    def __enter__(self) -> LaunchLock:
         self.acquire()
         return self
 

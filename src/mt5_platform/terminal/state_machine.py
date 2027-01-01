@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from .contracts import ConnectionSnapshot, ConnectionState
 
@@ -47,7 +47,7 @@ class ConnectionStateMachine:
         self._transition(
             ConnectionState.RECOVERING,
             "recovery_started",
-            datetime.now(timezone.utc),
+            datetime.now(UTC),
         )
 
     def fail(self, reason: str) -> None:

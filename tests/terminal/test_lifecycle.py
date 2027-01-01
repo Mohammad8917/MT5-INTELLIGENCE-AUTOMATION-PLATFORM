@@ -5,7 +5,7 @@ from __future__ import annotations
 import tempfile
 import threading
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -95,7 +95,7 @@ class _FakeMT5:
 
     def symbol_info_tick(self, symbol):
         return SimpleNamespace(
-            time=datetime.now(timezone.utc).timestamp() - self.tick_age
+            time=datetime.now(UTC).timestamp() - self.tick_age
         )
 
 
@@ -246,11 +246,13 @@ class LifecycleTests(unittest.TestCase):
             adapter.shutdown()
 
     def test_connection_failure_reports_official_api_error(self):
-        with tempfile.TemporaryDirectory() as directory:
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            self.assertRaises(MT5ConnectionError) as caught,
+        ):
             executable = self._executable(directory)
             api = _FakeMT5(initialize=False)
-            with self.assertRaises(MT5ConnectionError) as caught:
-                OfficialMetaTrader5Adapter(api).connect(executable)
+            OfficialMetaTrader5Adapter(api).connect(executable)
             self.assertEqual(caught.exception.key, "mt5.api.initialize_failed")
 
     def test_connection_rejects_invalid_executable_path(self):
@@ -405,9 +407,9 @@ class LifecycleTests(unittest.TestCase):
                     10, 20, WindowState.NOT_RESPONDING, False
                 ),
             ),
+            self.assertRaises(WindowControlError) as caught,
         ):
-            with self.assertRaises(WindowControlError) as caught:
-                activate_and_maximize(Path("C:/MT5/terminal64.exe"))
+            activate_and_maximize(Path("C:/MT5/terminal64.exe"))
         self.assertEqual(caught.exception.key, "mt5.window.not_responding")
 
 
