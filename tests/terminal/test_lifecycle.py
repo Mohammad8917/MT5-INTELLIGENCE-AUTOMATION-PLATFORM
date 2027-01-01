@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import multiprocessing
 import tempfile
 import threading
 import unittest
@@ -30,7 +31,7 @@ from mt5_platform.terminal.monitor import (
 )
 from mt5_platform.terminal.recovery import ConnectionRecovery, RecoveryFailed
 from mt5_platform.terminal.runtime import TerminalRuntime
-from mt5_platform.terminal.single_instance import LaunchLock
+from mt5_platform.terminal.single_instance import LaunchLock, LaunchLockError
 from mt5_platform.terminal.state_machine import ConnectionStateMachine
 from mt5_platform.terminal.supervisor import ConnectionSupervisor
 from mt5_platform.terminal.window_state import (
@@ -47,6 +48,11 @@ class _FakeProcess:
     def poll(self) -> int | None:
         return None
 
+
+def _hold_launch_lock(lock_path: str, acquired: object, release: object) -> None:
+    with LaunchLock(Path(lock_path)):
+        getattr(acquired, "set")()
+        getattr(release, "wait")(10)
 
 class _FakeMT5:
     def __init__(
@@ -226,6 +232,63 @@ class LifecycleTests(unittest.TestCase):
             lock.release()
             with LaunchLock(Path(directory) / "mt5.lock"):
                 pass
+
+    def test_launch_lock_serializes_processes_and_releases_after_owner_termination(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            context = multiprocessing.get_context("spawn")
+            path = Path(directory) / "mt5.lock"
+            acquired = context.Event()
+            release = context.Event()
+            worker = context.Process(
+                target=_hold_launch_lock,
+                args=(str(path), acquired, release),
+            )
+            worker.start()
+            try:
+                self.assertTrue(acquired.wait(5))
+                with self.assertRaises(LaunchLockError):
+                    with LaunchLock(path, timeout=0.1):
+                        self.fail("a second process acquired an owned launch lock")
+                worker.terminate()
+                worker.join(5)
+                self.assertFalse(worker.is_alive())
+                with LaunchLock(path):
+                    pass
+            finally:
+                release.set()
+                if worker.is_alive():
+                    worker.terminate()
+                worker.join(5)
+
+    def test_recovery_rejects_invalid_numeric_limits(self) -> None:
+        invalid = (
+            {"max_attempts": True},
+            {"max_attempts": 1.5},
+            {"max_attempts": 0},
+            {"base_delay_seconds": True},
+            {"base_delay_seconds": float("nan")},
+            {"base_delay_seconds": float("inf")},
+            {"base_delay_seconds": -0.1},
+            {"max_delay_seconds": float("inf")},
+            {"base_delay_seconds": 2.0, "max_delay_seconds": 1.0},
+        )
+        for options in invalid:
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                ConnectionRecovery(**options)
+
+    def test_monitor_rejects_invalid_interval_and_stop_timeout(self) -> None:
+        for value in (True, 0, -1, float("nan"), float("inf"), "2"):
+            with self.subTest(interval=value), self.assertRaises(ValueError):
+                ConnectionMonitor(Mock(), interval_seconds=value)
+        monitor = ConnectionMonitor(Mock())
+        for value in (True, 0, -1, float("nan"), float("inf"), "2"):
+            with self.subTest(timeout=value), self.assertRaises(ValueError):
+                monitor.stop(timeout_seconds=value)
+
+    def test_connection_state_machine_rejects_blank_transition_reasons(self) -> None:
+        machine = ConnectionStateMachine()
+        with self.assertRaises(ValueError):
+            machine.mark_disconnected(" ")
 
     def test_connection_snapshot_contains_authoritative_account_and_version(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

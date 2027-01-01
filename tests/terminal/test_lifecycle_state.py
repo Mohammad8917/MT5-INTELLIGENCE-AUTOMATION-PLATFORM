@@ -48,6 +48,8 @@ class TerminalLifecycleStateMachineTests(unittest.TestCase):
         self.assertEqual(machine.history, ())
         with self.assertRaises(ValueError):
             machine.transition(TerminalLifecycleState.SELECTED, " ")
+        with self.assertRaises(ValueError):
+            machine.transition(TerminalLifecycleState.SELECTED, None)
 
     def test_invalid_transition_is_rejected(self) -> None:
         machine = TerminalLifecycleStateMachine()

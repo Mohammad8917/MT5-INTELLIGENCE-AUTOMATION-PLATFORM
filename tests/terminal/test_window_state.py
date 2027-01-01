@@ -118,6 +118,11 @@ class WindowStateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             inspect_window(100, 123, timeout_ms=0)
 
+    def test_inspect_window_rejects_non_integer_or_non_positive_timeout(self) -> None:
+        for timeout in (True, 0, -1, 1.5):
+            with self.subTest(timeout=timeout), self.assertRaises(ValueError):
+                inspect_window(100, 123, timeout_ms=timeout)
+
     def test_inspect_terminal_rejects_non_windows_platform(self) -> None:
         executable = Path.cwd() / "MT5" / "terminal64.exe"
         with (
@@ -232,9 +237,12 @@ class WindowStateTests(unittest.TestCase):
                 )
             self.assertEqual(caught.exception.key, key)
 
-    def test_activate_and_maximize_rejects_non_positive_timeout(self) -> None:
-        with self.assertRaises(ValueError):
-            activate_and_maximize(Path.cwd() / "MT5" / "terminal64.exe", timeout_seconds=0)
+    def test_activate_and_maximize_rejects_non_finite_or_invalid_timeout(self) -> None:
+        for timeout in (True, 0, -1, float("nan"), float("inf"), "2"):
+            with self.subTest(timeout=timeout), self.assertRaises(ValueError):
+                activate_and_maximize(
+                    Path.cwd() / "MT5" / "terminal64.exe", timeout_seconds=timeout
+                )
 
     def test_process_alive_returns_unknown_when_open_process_is_denied(self) -> None:
         api = Mock()
