@@ -203,7 +203,9 @@ class WindowStateTests(unittest.TestCase):
         )
         api.SetForegroundWindow.assert_called_once_with(1)
 
-    def test_activate_and_maximize_reports_maximize_and_activation_failures_separately(self) -> None:
+    def test_activate_and_maximize_reports_maximize_and_activation_failures_separately(
+        self,
+    ) -> None:
         path = Path.cwd() / "MT5" / "terminal64.exe"
         for final, key in (
             (

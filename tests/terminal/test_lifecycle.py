@@ -49,7 +49,14 @@ class _FakeProcess:
 
 
 class _FakeMT5:
-    def __init__(self, *, connected: bool = True, account: bool = True, initialize: bool = True, tick_age: int | float = 0) -> None:
+    def __init__(
+        self,
+        *,
+        connected: bool = True,
+        account: bool = True,
+        initialize: bool = True,
+        tick_age: int | float = 0,
+    ) -> None:
         self.initialize_result = initialize
         self.connected = connected
         self.account_present = account

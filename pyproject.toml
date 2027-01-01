@@ -46,7 +46,7 @@ default-groups = ["test", "quality"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra --strict-config --strict-markers --strict-xfail"
+addopts = "-ra --strict-config --strict-markers"
 filterwarnings = ["error"]
 xfail_strict = true
 
