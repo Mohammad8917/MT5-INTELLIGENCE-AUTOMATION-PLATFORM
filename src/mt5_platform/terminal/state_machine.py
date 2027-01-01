@@ -1,11 +1,16 @@
-"""Deterministic state machine for terminal, broker and account observations."""
+"""Validated, thread-safe connection state machine with an auditable transition history."""
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from .contracts import ConnectionSnapshot, ConnectionState
+
+
+class InvalidStateTransition(RuntimeError):
+    """Raised when a connection state transition violates the lifecycle graph."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,51 +22,168 @@ class StateTransition:
 
 
 class ConnectionStateMachine:
+    _ALLOWED: dict[ConnectionState, frozenset[ConnectionState]] = {
+        ConnectionState.DISCONNECTED: frozenset(
+            {
+                ConnectionState.RECOVERING,
+                ConnectionState.TERMINAL_READY,
+                ConnectionState.BROKER_CONNECTED,
+                ConnectionState.FAILED,
+                ConnectionState.STOPPED,
+            }
+        ),
+        ConnectionState.TERMINAL_READY: frozenset(
+            {
+                ConnectionState.BROKER_CONNECTED,
+                ConnectionState.DEGRADED,
+                ConnectionState.DISCONNECTED,
+                ConnectionState.RECOVERING,
+                ConnectionState.FAILED,
+                ConnectionState.STOPPED,
+            }
+        ),
+        ConnectionState.BROKER_CONNECTED: frozenset(
+            {
+                ConnectionState.ACCOUNT_VERIFIED,
+                ConnectionState.DEGRADED,
+                ConnectionState.TERMINAL_READY,
+                ConnectionState.DISCONNECTED,
+                ConnectionState.RECOVERING,
+                ConnectionState.FAILED,
+                ConnectionState.STOPPED,
+            }
+        ),
+        ConnectionState.ACCOUNT_VERIFIED: frozenset(
+            {
+                ConnectionState.CONNECTED,
+                ConnectionState.DEGRADED,
+                ConnectionState.DISCONNECTED,
+                ConnectionState.RECOVERING,
+                ConnectionState.FAILED,
+                ConnectionState.STOPPED,
+            }
+        ),
+        ConnectionState.CONNECTED: frozenset(
+            {
+                ConnectionState.DEGRADED,
+                ConnectionState.DISCONNECTED,
+                ConnectionState.TERMINAL_READY,
+                ConnectionState.RECOVERING,
+                ConnectionState.FAILED,
+                ConnectionState.STOPPED,
+            }
+        ),
+        ConnectionState.DEGRADED: frozenset(
+            {
+                ConnectionState.BROKER_CONNECTED,
+                ConnectionState.ACCOUNT_VERIFIED,
+                ConnectionState.CONNECTED,
+                ConnectionState.DISCONNECTED,
+                ConnectionState.TERMINAL_READY,
+                ConnectionState.RECOVERING,
+                ConnectionState.FAILED,
+                ConnectionState.STOPPED,
+            }
+        ),
+        ConnectionState.RECOVERING: frozenset(
+            {
+                ConnectionState.BROKER_CONNECTED,
+                ConnectionState.ACCOUNT_VERIFIED,
+                ConnectionState.CONNECTED,
+                ConnectionState.DEGRADED,
+                ConnectionState.DISCONNECTED,
+                ConnectionState.TERMINAL_READY,
+                ConnectionState.FAILED,
+                ConnectionState.STOPPED,
+            }
+        ),
+        ConnectionState.FAILED: frozenset(
+            {ConnectionState.RECOVERING, ConnectionState.STOPPED}
+        ),
+        ConnectionState.STOPPED: frozenset(),
+    }
+
     def __init__(self) -> None:
         self._state = ConnectionState.DISCONNECTED
         self._history: list[StateTransition] = []
+        self._lock = threading.RLock()
 
     @property
     def state(self) -> ConnectionState:
-        return self._state
+        with self._lock:
+            return self._state
 
     @property
     def history(self) -> tuple[StateTransition, ...]:
-        return tuple(self._history)
+        with self._lock:
+            return tuple(self._history)
 
     def observe(self, snapshot: ConnectionSnapshot) -> ConnectionState:
-        if not snapshot.terminal_connected:
-            target = ConnectionState.DISCONNECTED
-            reason = "terminal_or_broker_disconnected"
-        elif snapshot.account is None:
-            target, reason = ConnectionState.TERMINAL_READY, "account_unavailable"
-        elif not snapshot.account_matches:
-            target, reason = ConnectionState.DEGRADED, "account_identity_mismatch"
-        else:
-            target = ConnectionState.ACCOUNT_VERIFIED
-            reason = "account_identity_verified"
-        self._transition(target, reason, snapshot.observed_at)
-        return self._state
+        with self._lock:
+            if self._state is ConnectionState.STOPPED:
+                raise InvalidStateTransition("mt5.state_machine.stopped")
+            if not snapshot.terminal_responsive:
+                return self._transition(ConnectionState.DISCONNECTED, "terminal_unresponsive")
+            if not snapshot.terminal_connected:
+                return self._transition(ConnectionState.TERMINAL_READY, "broker_disconnected")
+
+            if self._state not in {
+                ConnectionState.BROKER_CONNECTED,
+                ConnectionState.ACCOUNT_VERIFIED,
+                ConnectionState.CONNECTED,
+            }:
+                self._transition(ConnectionState.BROKER_CONNECTED, "broker_connected")
+
+            if not snapshot.account_verified:
+                return self._transition(ConnectionState.DEGRADED, "identity_not_verified")
+
+            if self._state not in {
+                ConnectionState.ACCOUNT_VERIFIED,
+                ConnectionState.CONNECTED,
+            }:
+                self._transition(ConnectionState.ACCOUNT_VERIFIED, "account_identity_verified")
+
+            if not snapshot.connection_ready:
+                return self._transition(ConnectionState.DEGRADED, "market_data_not_fresh")
+
+            return self._transition(ConnectionState.CONNECTED, "connection_acceptance_met")
 
     def begin_recovery(self) -> None:
-        self._transition(
-            ConnectionState.RECOVERING,
-            "recovery_started",
-            datetime.now(UTC),
-        )
+        with self._lock:
+            self._transition(ConnectionState.RECOVERING, "recovery_started")
+
+    def mark_disconnected(self, reason: str) -> None:
+        with self._lock:
+            self._transition(ConnectionState.DISCONNECTED, reason)
 
     def fail(self, reason: str) -> None:
-        if not reason.strip():
-            raise ValueError("failure reason is required")
-        self._transition(ConnectionState.FAILED, reason, datetime.now(UTC))
+        with self._lock:
+            if self._state is not ConnectionState.STOPPED:
+                self._transition(ConnectionState.FAILED, reason)
+
+    def stop(self) -> None:
+        with self._lock:
+            if self._state is not ConnectionState.STOPPED:
+                self._transition(ConnectionState.STOPPED, "supervisor_stopped")
 
     def _transition(
-        self, target: ConnectionState, reason: str, observed_at: datetime
-    ) -> None:
-        if target == self._state:
-            return
-        previous = self._state
+        self, target: ConnectionState, reason: str
+    ) -> ConnectionState:
+        if target is self._state:
+            return self._state
+        allowed = self._ALLOWED[self._state]
+        if target not in allowed:
+            raise InvalidStateTransition(
+                f"mt5.state_machine.invalid_transition:{self._state.value}->{target.value}"
+            )
+        transition = StateTransition(
+            previous=self._state,
+            current=target,
+            observed_at=datetime.now(UTC),
+            reason=reason,
+        )
         self._state = target
-        self._history.append(StateTransition(previous, target, observed_at, reason))
+        self._history.append(transition)
         if len(self._history) > 256:
             del self._history[:-256]
+        return self._state
