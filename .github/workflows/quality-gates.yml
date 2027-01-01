@@ -111,9 +111,82 @@ jobs:
               ...(sha ? { sha } : {})
             });
 
+  format:
+    name: Apply and verify Ruff formatting
+    needs: [resolve, persist-lock]
+    if: >-
+      always() &&
+      needs.resolve.result == 'success' &&
+      (needs.persist-lock.result == 'success' || needs.persist-lock.result == 'skipped')
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    outputs:
+      commit_sha: ${{ steps.commit.outputs.commit_sha }}
+    steps:
+      - name: Check out branch to format
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.sha || github.ref_name }}
+      - name: Download resolved lockfile
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: resolved-uv-lock
+          path: .
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          architecture: x64
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version-file: pyproject.toml
+          enable-cache: true
+      - name: Install locked formatter
+        run: uv sync --frozen --no-default-groups --group quality
+      - name: Apply Ruff formatting on branch pushes
+        if: github.event_name != 'pull_request'
+        run: uv run --frozen ruff format src tests
+      - name: Verify Ruff formatting
+        run: uv run --frozen ruff format --check src tests
+      - name: Publish formatted revision
+        id: commit
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_EVENT_NAME -eq "pull_request") {
+            "commit_sha=$env:GITHUB_SHA" >> $env:GITHUB_OUTPUT
+            exit 0
+          }
+          $branch = $env:GITHUB_REF_NAME
+          if ([string]::IsNullOrWhiteSpace($branch)) {
+            throw "A branch name is required to persist formatting changes"
+          }
+          git diff --quiet -- src tests
+          if ($LASTEXITCODE -eq 0) {
+            $sha = git rev-parse HEAD
+            "commit_sha=$sha" >> $env:GITHUB_OUTPUT
+            exit 0
+          }
+          if ($LASTEXITCODE -ne 1) {
+            throw "Unable to inspect formatter changes"
+          }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src tests
+          git commit -m "style: apply Ruff formatting"
+          git push origin "HEAD:refs/heads/$branch"
+          $sha = git rev-parse HEAD
+          "commit_sha=$sha" >> $env:GITHUB_OUTPUT
+
   quality:
     name: Windows / Python ${{ matrix.python-version }}
-    needs: resolve
+    needs: [resolve, persist-lock, format]
+    if: >-
+      always() &&
+      needs.resolve.result == 'success' &&
+      (needs.persist-lock.result == 'success' || needs.persist-lock.result == 'skipped') &&
+      needs.format.result == 'success'
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
@@ -124,6 +197,7 @@ jobs:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.format.outputs.commit_sha }}
           persist-credentials: false
       - name: Download resolved lockfile
         uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
@@ -215,15 +289,16 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   mutation:
-    name: Linux / Mutation testing
+    name: Windows / Mutation testing
     if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    needs: resolve
-    runs-on: ubuntu-latest
+    needs: [resolve, persist-lock, format]
+    runs-on: windows-latest
     timeout-minutes: 90
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.format.outputs.commit_sha }}
           persist-credentials: false
       - name: Download resolved lockfile
         uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
