@@ -11,11 +11,13 @@ import ctypes
 import logging
 import os
 import threading
+import time
 import weakref
+from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import TYPE_CHECKING
 from ctypes import wintypes
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from . import processes, window_identity
 
@@ -51,7 +53,7 @@ def setup_active(path: str | Path | None = None) -> bool:
         return _setup_paths.get(_key(path), 0) > 0
 
 
-def _controllers_for(path: str | Path) -> list["TerminalWindows"]:
+def _controllers_for(path: str | Path) -> list[TerminalWindows]:
     wanted = _key(path)
     with _setup_lock:
         controllers = list(_controllers)
@@ -78,7 +80,7 @@ def allow_interactive_terminal(path: str | Path | None = None) -> None:
 
 
 @contextmanager
-def interactive_setup(path: str | Path | None = None):
+def interactive_setup(path: str | Path | None = None) -> Iterator[None]:
     """Mark a setup/login flow; suspends hiding only for ``path`` (if given).
 
     Without a path (a new installation) existing controllers keep their state.
@@ -109,7 +111,7 @@ class TerminalWindowError(RuntimeError):
         self.key = key
 
 
-def _user32():
+def _user32() -> Any:
     api = ctypes.WinDLL("user32", use_last_error=True)
     api.GetWindowThreadProcessId.argtypes = [
         wintypes.HWND,
@@ -117,6 +119,10 @@ def _user32():
     ]
     api.IsWindowVisible.argtypes = [wintypes.HWND]
     api.IsWindowVisible.restype = wintypes.BOOL
+    api.IsIconic.argtypes = [wintypes.HWND]
+    api.IsIconic.restype = wintypes.BOOL
+    api.IsWindow.argtypes = [wintypes.HWND]
+    api.IsWindow.restype = wintypes.BOOL
     api.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
     api.GetWindow.restype = wintypes.HWND
     api.ShowWindowAsync.argtypes = [wintypes.HWND, ctypes.c_int]
@@ -147,10 +153,11 @@ def terminal_windows(path: str | Path) -> list[tuple[int, int, bool, bool]]:
 
 
 class TerminalWindows:
-    def __init__(self, path: str, start_hidden: bool = False) -> None:
-        self.path = path
-        self.login, self.server = None, ""
-        self._attachment = None
+    def __init__(self, path: str | Path, start_hidden: bool = False) -> None:
+        self.path = str(path)
+        self.login: int | None = None
+        self.server = ""
+        self._attachment: window_identity.Attachment | None = None
         self.hidden = start_hidden
         self._portable = False
         self._hidden_windows: set[tuple[int, int]] = set()
@@ -165,13 +172,13 @@ class TerminalWindows:
             if setup_active(path):
                 self.hidden = False
 
-    def identify(self, login, server="") -> None:
+    def identify(self, login: int, server: str = "") -> None:
         with self._lock:
             if (self.login, self.server) != (login, server or ""):
                 self._attachment = None
             self.login, self.server = login, server or ""
 
-    def attach(self, terminal_path=None) -> None:
+    def attach(self, terminal_path: str | Path | None = None) -> None:
         with self._lock:
             if (
                 self._attachment is not None
@@ -183,7 +190,7 @@ class TerminalWindows:
                 self.path, self.login, self.server, terminal_path
             )
 
-    def matching_windows(self):
+    def matching_windows(self) -> list[tuple[int, int, bool, bool]]:
         if self.login or window_identity.launched_pid(self.path) is not None:
             try:
                 return window_identity.select_windows(
@@ -199,7 +206,7 @@ class TerminalWindows:
             raise TerminalWindowError("mt5.window.ambiguous")
         return rows
 
-    def current_pids(self):
+    def current_pids(self) -> set[int]:
         if self.login or window_identity.launched_pid(self.path) is not None:
             return {pid for _, pid, _, _ in self.matching_windows()}
         return exact_pids(self.path)
@@ -250,14 +257,18 @@ class TerminalWindows:
                     # An initially hidden main window can be restored by its caption.
                     if owned or not self._has_caption(api, hwnd):
                         continue
-                if not api.ShowWindowAsync(hwnd, SW_RESTORE):
-                    raise TerminalWindowError("mt5.window.unavailable")
+                # ShowWindowAsync returns previous visibility, not success.
+                api.ShowWindowAsync(hwnd, SW_RESTORE)
+                if not self._wait_visibility(api, hwnd, visible=True):
+                    raise TerminalWindowError("mt5.window.restore_unconfirmed")
                 self._hidden_windows.discard(key)
                 if not owned:
                     foreground = hwnd
             elif visible and (explicit or not owned) and key not in self._seen_windows:
-                if not api.ShowWindowAsync(hwnd, SW_HIDE):
-                    raise TerminalWindowError("mt5.window.unavailable")
+                # The return value is the previous visibility state.
+                api.ShowWindowAsync(hwnd, SW_HIDE)
+                if not self._wait_visibility(api, hwnd, visible=False):
+                    raise TerminalWindowError("mt5.window.hide_unconfirmed")
                 self._hidden_windows.add(key)
                 self._seen_windows.add(key)
             else:
@@ -268,7 +279,20 @@ class TerminalWindows:
         return count
 
     @staticmethod
-    def _has_caption(api, hwnd) -> bool:
+    def _wait_visibility(api: Any, hwnd: int, *, visible: bool) -> bool:
+        deadline = time.monotonic() + 1.5
+        while time.monotonic() < deadline:
+            if not api.IsWindow(hwnd):
+                return False
+            is_visible = bool(api.IsWindowVisible(hwnd))
+            is_minimized = bool(api.IsIconic(hwnd))
+            if is_visible is visible and (not visible or not is_minimized):
+                return True
+            time.sleep(0.02)
+        return False
+
+    @staticmethod
+    def _has_caption(api: Any, hwnd: int) -> bool:
         api.GetWindowTextLengthW.argtypes = [wintypes.HWND]
         api.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
         api.GetWindowLongW.restype = wintypes.LONG
@@ -363,6 +387,9 @@ class TerminalWindows:
         thread = self._thread
         if thread is not None and thread is not threading.current_thread():
             thread.join(2)
+            if thread.is_alive():
+                raise TimeoutError("mt5.window.monitor_stop_timeout")
+            self._thread = None
         # A terminal can outlive its worker. Never leave it inaccessible on app exit.
         with self._lock:
             if self._hidden_windows:
