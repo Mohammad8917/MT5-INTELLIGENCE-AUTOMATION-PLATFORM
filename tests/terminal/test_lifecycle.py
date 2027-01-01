@@ -1,0 +1,370 @@
+"""Regression tests for MT5 lifecycle and read-only connection contracts."""
+
+from __future__ import annotations
+
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+from mt5_platform.terminal.connection import (
+    MT5ConnectionError,
+    OfficialMetaTrader5Adapter,
+)
+from mt5_platform.terminal.contracts import (
+    AccountIdentity,
+    ConnectionSnapshot,
+    ConnectionState,
+    DataFreshness,
+    TerminalVersion,
+    WindowState,
+)
+from mt5_platform.terminal.launcher import TerminalLaunchError, TerminalLauncher
+from mt5_platform.terminal.recovery import ConnectionRecovery, RecoveryFailed
+from mt5_platform.terminal.single_instance import LaunchLock
+from mt5_platform.terminal.state_machine import ConnectionStateMachine
+from mt5_platform.terminal.window_state import (
+    WindowControlError,
+    WindowObservation,
+    activate_and_maximize,
+)
+
+
+class _FakeProcess:
+    pid = 456
+
+    def poll(self):
+        return None
+
+
+class _FakeMT5:
+    def __init__(self, *, connected=True, account=True, initialize=True, tick_age=0):
+        self.initialize_result = initialize
+        self.connected = connected
+        self.account_present = account
+        self.tick_age = tick_age
+        self.shutdown_calls = 0
+        self.initialize_calls = []
+
+    def initialize(self, *args, **kwargs):
+        self.initialize_calls.append((args, kwargs))
+        return self.initialize_result
+
+    def shutdown(self):
+        self.shutdown_calls += 1
+
+    def terminal_info(self):
+        return SimpleNamespace(connected=self.connected)
+
+    def account_info(self):
+        if not self.account_present:
+            return None
+        return SimpleNamespace(
+            login=123456,
+            server="Broker-Demo",
+            company="Broker Ltd",
+            name="Demo Account",
+            currency="USD",
+            trade_mode=0,
+        )
+
+    def version(self):
+        return (500, 4600, "01 Jan 2027")
+
+    def last_error(self):
+        return (1, "success")
+
+    def symbol_info_tick(self, symbol):
+        return SimpleNamespace(time=datetime.now(timezone.utc).timestamp() - self.tick_age)
+
+
+class LifecycleTests(unittest.TestCase):
+    def _executable(self, directory: str) -> Path:
+        path = Path(directory) / "terminal64.exe"
+        path.write_bytes(b"test executable")
+        return path
+
+    def test_launch_starts_closed_terminal_and_returns_pid(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            observations = iter(({}, {456: str(executable)}))
+            starter = Mock(return_value=_FakeProcess())
+            launcher = TerminalLauncher(
+                Path(directory) / "locks",
+                process_lister=lambda: next(observations),
+                process_starter=starter,
+                monotonic=lambda: 1.0,
+            )
+            result = launcher.launch(executable, portable=True)
+            self.assertEqual(result.pid, 456)
+            self.assertFalse(result.reused_existing)
+            command = starter.call_args.args[0]
+            self.assertEqual(command, [str(executable), "/portable"])
+
+    def test_launch_reuses_one_existing_instance_without_starting_another(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            starter = Mock()
+            launcher = TerminalLauncher(
+                Path(directory) / "locks",
+                process_lister=lambda: {456: str(executable)},
+                process_starter=starter,
+            )
+            result = launcher.launch(executable)
+            self.assertTrue(result.reused_existing)
+            self.assertEqual(result.pid, 456)
+            starter.assert_not_called()
+
+    def test_launch_rejects_ambiguous_existing_instances(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            launcher = TerminalLauncher(
+                Path(directory) / "locks",
+                process_lister=lambda: {
+                    1: str(executable),
+                    2: str(executable),
+                },
+            )
+            with self.assertRaises(TerminalLaunchError) as caught:
+                launcher.launch(executable)
+            self.assertEqual(caught.exception.key, "mt5.launch.ambiguous_instances")
+
+    def test_launch_rejects_missing_or_wrong_executable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            launcher = TerminalLauncher(Path(directory) / "locks")
+            with self.assertRaises(TerminalLaunchError):
+                launcher.launch(Path(directory) / "not-mt5.exe")
+
+    def test_launch_rejects_process_that_exits_before_discovery(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            process = _FakeProcess()
+            process.poll = lambda: 1
+            launcher = TerminalLauncher(
+                Path(directory) / "locks",
+                process_lister=lambda: {},
+                process_starter=lambda *args, **kwargs: process,
+                monotonic=lambda: 1.0,
+            )
+            with self.assertRaises(TerminalLaunchError) as caught:
+                launcher.launch(executable)
+            self.assertEqual(caught.exception.key, "mt5.launch.process_exited_early")
+
+    def test_launch_rejects_invalid_arguments(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            launcher = TerminalLauncher(Path(directory) / "locks")
+            with self.assertRaises(ValueError):
+                launcher.launch(executable, arguments=("bad\x00arg",))
+
+    def test_launch_lock_releases_and_can_be_reacquired(self):
+        with tempfile.TemporaryDirectory() as directory:
+            lock = LaunchLock(Path(directory) / "mt5.lock")
+            lock.acquire()
+            lock.release()
+            lock.release()
+            with LaunchLock(Path(directory) / "mt5.lock"):
+                pass
+
+    def test_connection_snapshot_contains_authoritative_account_and_version(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            api = _FakeMT5()
+            adapter = OfficialMetaTrader5Adapter(api)
+            snapshot = adapter.connect(
+                executable,
+                expected_login=123456,
+                expected_server="broker-demo",
+                freshness_symbol="EURUSD",
+            )
+            self.assertTrue(snapshot.broker_connected)
+            self.assertTrue(snapshot.account_verified)
+            self.assertEqual(snapshot.account.login, 123456)
+            self.assertEqual(snapshot.account.server, "Broker-Demo")
+            self.assertEqual(snapshot.terminal_version.build, 4600)
+            self.assertEqual(snapshot.data_freshness, DataFreshness.FRESH)
+            self.assertEqual(api.initialize_calls[0][1]["path"], str(executable))
+            adapter.shutdown()
+            self.assertEqual(api.shutdown_calls, 1)
+
+    def test_connection_marks_account_mismatch_without_claiming_verification(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            adapter = OfficialMetaTrader5Adapter(_FakeMT5())
+            snapshot = adapter.connect(executable, expected_login=999)
+            self.assertTrue(snapshot.broker_connected)
+            self.assertFalse(snapshot.account_verified)
+            adapter.shutdown()
+
+    def test_connection_keeps_data_freshness_separate_from_broker_connection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            adapter = OfficialMetaTrader5Adapter(_FakeMT5(tick_age=900))
+            snapshot = adapter.connect(
+                executable, freshness_symbol="EURUSD", max_tick_age_seconds=60
+            )
+            self.assertTrue(snapshot.broker_connected)
+            self.assertEqual(snapshot.data_freshness, DataFreshness.STALE)
+            adapter.shutdown()
+
+    def test_connection_does_not_claim_connected_when_terminal_is_disconnected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            adapter = OfficialMetaTrader5Adapter(_FakeMT5(connected=False))
+            snapshot = adapter.connect(executable)
+            self.assertFalse(snapshot.broker_connected)
+            adapter.shutdown()
+
+    def test_connection_failure_reports_official_api_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            api = _FakeMT5(initialize=False)
+            with self.assertRaises(MT5ConnectionError) as caught:
+                OfficialMetaTrader5Adapter(api).connect(executable)
+            self.assertEqual(caught.exception.key, "mt5.api.initialize_failed")
+
+    def test_connection_rejects_invalid_executable_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(MT5ConnectionError):
+                OfficialMetaTrader5Adapter(_FakeMT5()).connect(
+                    Path(directory) / "wrong.exe"
+                )
+
+    def test_connection_rejects_second_initialize_until_shutdown(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            adapter = OfficialMetaTrader5Adapter(_FakeMT5())
+            adapter.connect(executable)
+            with self.assertRaises(MT5ConnectionError) as caught:
+                adapter.connect(executable)
+            self.assertEqual(caught.exception.key, "mt5.api.already_initialized")
+            adapter.shutdown()
+
+    def test_connection_handles_missing_account_as_terminal_ready(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            adapter = OfficialMetaTrader5Adapter(_FakeMT5(account=False))
+            snapshot = adapter.connect(executable)
+            self.assertIsNone(snapshot.account)
+            self.assertFalse(snapshot.broker_connected)
+            adapter.shutdown()
+
+    def test_state_machine_tracks_disconnected_terminal_and_verified_account(self):
+        machine = ConnectionStateMachine()
+        now = datetime.now(timezone.utc)
+        base = dict(
+            observed_at=now,
+            terminal_path=Path("C:/MT5/terminal64.exe"),
+            terminal_version=TerminalVersion(500, 0, 4600),
+            expected_login=123,
+            expected_server="Demo",
+            tick_time_utc=None,
+            last_error=None,
+            data_freshness=DataFreshness.UNKNOWN,
+        )
+        disconnected = ConnectionSnapshot(
+            **base, terminal_connected=False, account=None, account_matches=False
+        )
+        self.assertEqual(machine.observe(disconnected), ConnectionState.DISCONNECTED)
+        verified = ConnectionSnapshot(
+            **base,
+            terminal_connected=True,
+            account=AccountIdentity(123, "Demo"),
+            account_matches=True,
+        )
+        self.assertEqual(machine.observe(verified), ConnectionState.ACCOUNT_VERIFIED)
+        self.assertEqual(len(machine.history), 1)
+
+    def test_state_machine_distinguishes_ready_and_identity_mismatch(self):
+        machine = ConnectionStateMachine()
+        now = datetime.now(timezone.utc)
+        common = dict(
+            observed_at=now,
+            terminal_path=Path("C:/MT5/terminal64.exe"),
+            terminal_version=None,
+            expected_login=123,
+            expected_server="Demo",
+            data_freshness=DataFreshness.UNKNOWN,
+            tick_time_utc=None,
+            last_error=None,
+            terminal_connected=True,
+        )
+        no_account = ConnectionSnapshot(
+            **common, account=None, account_matches=False
+        )
+        self.assertEqual(machine.observe(no_account), ConnectionState.TERMINAL_READY)
+        mismatch = ConnectionSnapshot(
+            **common, account=AccountIdentity(456, "Other"), account_matches=False
+        )
+        self.assertEqual(machine.observe(mismatch), ConnectionState.DEGRADED)
+
+    def test_recovery_retries_only_when_policy_marks_error_retryable(self):
+        calls = []
+        delays = []
+        recovery = ConnectionRecovery(
+            max_attempts=3,
+            base_delay_seconds=1,
+            max_delay_seconds=2,
+            sleep=delays.append,
+            jitter=lambda: 1.0,
+        )
+
+        def reconnect():
+            calls.append(len(calls))
+            if len(calls) < 3:
+                raise OSError("temporary")
+            return "connected"
+
+        result = recovery.run(reconnect, is_retryable=lambda error: isinstance(error, OSError))
+        self.assertEqual(result, "connected")
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(delays, [1.0, 2.0])
+
+    def test_recovery_stops_immediately_for_non_retryable_error(self):
+        calls = []
+        recovery = ConnectionRecovery(sleep=lambda _delay: self.fail("must not sleep"))
+
+        def reconnect():
+            calls.append(1)
+            raise ValueError("permanent")
+
+        with self.assertRaises(RecoveryFailed):
+            recovery.run(reconnect, is_retryable=lambda _error: False)
+        self.assertEqual(len(calls), 1)
+
+    def test_activation_maximizes_and_verifies_the_main_window(self):
+        api = Mock()
+        api.ShowWindowAsync.return_value = False  # return value is prior visibility, not success
+        api.SetForegroundWindow.return_value = True
+        before = WindowObservation(10, 20, WindowState.MINIMIZED, False)
+        after = WindowObservation(10, 20, WindowState.VISIBLE, True)
+        with patch("mt5_platform.terminal.window_state._user32", return_value=api), patch(
+            "mt5_platform.terminal.window_state._main_windows", return_value=[(10, 20)]
+        ), patch(
+            "mt5_platform.terminal.window_state.inspect_window", side_effect=[before, after]
+        ):
+            observed = activate_and_maximize(
+                Path("C:/MT5/terminal64.exe"),
+                monotonic=iter((0.0, 0.1)).__next__,
+                sleep=lambda _delay: None,
+            )
+        self.assertTrue(observed.maximized)
+        self.assertEqual(api.ShowWindowAsync.call_args_list[0].args, (10, 9))
+        self.assertEqual(api.ShowWindowAsync.call_args_list[1].args, (10, 3))
+
+    def test_activation_refuses_not_responding_window(self):
+        with patch("mt5_platform.terminal.window_state._user32", return_value=Mock()), patch(
+            "mt5_platform.terminal.window_state._main_windows", return_value=[(10, 20)]
+        ), patch(
+            "mt5_platform.terminal.window_state.inspect_window",
+            return_value=WindowObservation(10, 20, WindowState.NOT_RESPONDING, False),
+        ):
+            with self.assertRaises(WindowControlError) as caught:
+                activate_and_maximize(Path("C:/MT5/terminal64.exe"))
+        self.assertEqual(caught.exception.key, "mt5.window.not_responding")
+
+
+if __name__ == "__main__":
+    unittest.main()
