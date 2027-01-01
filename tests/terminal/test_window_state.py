@@ -125,11 +125,13 @@ class WindowStateTests(unittest.TestCase):
             inspect_window(100, 123, timeout_ms=0)
 
     def test_inspect_terminal_rejects_non_windows_platform(self):
-        with patch("mt5_platform.terminal.window_state.os.name", "posix"):
-            with self.assertRaises(WindowControlError) as caught:
-                from mt5_platform.terminal.window_state import inspect_terminal
+        with (
+            patch("mt5_platform.terminal.window_state.os.name", "posix"),
+            self.assertRaises(WindowControlError) as caught,
+        ):
+            from mt5_platform.terminal.window_state import inspect_terminal
 
-                inspect_terminal(Path("C:/MT5/terminal64.exe"))
+            inspect_terminal(Path("C:/MT5/terminal64.exe"))
         self.assertEqual(caught.exception.key, "mt5.window.unsupported")
 
     def test_activate_and_maximize_requires_one_exact_main_window(self):
@@ -137,9 +139,9 @@ class WindowStateTests(unittest.TestCase):
         with (
             patch("mt5_platform.terminal.window_state._user32", return_value=Mock()),
             patch("mt5_platform.terminal.window_state._main_windows", return_value=[]),
+            self.assertRaises(WindowControlError) as caught,
         ):
-            with self.assertRaises(WindowControlError) as caught:
-                activate_and_maximize(path)
+            activate_and_maximize(path)
         self.assertEqual(caught.exception.key, "mt5.window.not_found")
         with (
             patch("mt5_platform.terminal.window_state._user32", return_value=Mock()),
@@ -147,9 +149,9 @@ class WindowStateTests(unittest.TestCase):
                 "mt5_platform.terminal.window_state._main_windows",
                 return_value=[(1, 2), (3, 4)],
             ),
+            self.assertRaises(WindowControlError) as caught,
         ):
-            with self.assertRaises(WindowControlError) as caught:
-                activate_and_maximize(path)
+            activate_and_maximize(path)
         self.assertEqual(caught.exception.key, "mt5.window.ambiguous")
 
     def test_activate_and_maximize_rejects_unresponsive_or_unverified_window(self):
@@ -169,9 +171,9 @@ class WindowStateTests(unittest.TestCase):
                     "mt5_platform.terminal.window_state.inspect_window",
                     return_value=WindowObservation(1, 2, state, False),
                 ),
+                self.assertRaises(WindowControlError) as caught,
             ):
-                with self.assertRaises(WindowControlError) as caught:
-                    activate_and_maximize(path)
+                activate_and_maximize(path)
             self.assertEqual(caught.exception.key, key)
 
     def test_activate_and_maximize_verifies_restore_maximize_and_foreground(self):
@@ -223,14 +225,14 @@ class WindowStateTests(unittest.TestCase):
                     "mt5_platform.terminal.window_state.inspect_window",
                     side_effect=[final, final, final],
                 ),
+                self.assertRaises(WindowControlError) as caught,
             ):
-                with self.assertRaises(WindowControlError) as caught:
-                    activate_and_maximize(
-                        path,
-                        timeout_seconds=0.1,
-                        monotonic=iter((0.0, 0.2)).__next__,
-                        sleep=lambda _delay: None,
-                    )
+                activate_and_maximize(
+                    path,
+                    timeout_seconds=0.1,
+                    monotonic=iter((0.0, 0.2)).__next__,
+                    sleep=lambda _delay: None,
+                )
             self.assertEqual(caught.exception.key, key)
 
     def test_activate_and_maximize_rejects_non_positive_timeout(self):
