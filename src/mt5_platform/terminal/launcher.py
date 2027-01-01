@@ -118,6 +118,8 @@ class TerminalLauncher:
                     if process.poll() is not None:
                         raise TerminalLaunchError("mt5.launch.process_exited_early")
                     pids = self._matching_pids(target, self.process_lister())
+                    if len(pids) > 1:
+                        raise TerminalLaunchError("mt5.launch.ambiguous_instances")
                     if process.pid in pids:
                         window_identity.remember_launch(target, process)
                         return LaunchResult(
