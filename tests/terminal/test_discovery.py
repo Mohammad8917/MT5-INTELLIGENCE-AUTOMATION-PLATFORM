@@ -274,7 +274,7 @@ class DiscoveryTests(unittest.TestCase):
                     terminal_path=second,
                     configured_ids=["second"],
                 ),
-                Installation(name="Stale", stale=True),
+                Installation(name="Stale", install_dir=None, stale=True),
             ]
             with self.assertRaises(InstallationSelectionError) as ambiguous:
                 select_installation(items)
