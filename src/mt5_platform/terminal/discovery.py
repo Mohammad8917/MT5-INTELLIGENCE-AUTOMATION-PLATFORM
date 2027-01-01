@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -237,10 +237,26 @@ def terminal_data_root(environ: dict[str, str] | None = None) -> Path | None:
 
 
 def scan_folder_installs(roots: Iterable[Path]) -> list[Installation]:
-    result = []
+    result: list[Installation] = []
+    seen: set[str] = set()
     for root in roots:
+        candidate = Path(root).expanduser()
+        if candidate.is_file() and candidate.name.casefold() == TERMINAL_EXE:
+            candidate = candidate.parent
+        if (candidate / TERMINAL_EXE).is_file():
+            key = normalize(candidate)
+            if key not in seen:
+                result.append(
+                    Installation(
+                        name=candidate.name,
+                        install_dir=candidate,
+                        terminal_path=candidate / TERMINAL_EXE,
+                        sources={"folder"},
+                    )
+                )
+                seen.add(key)
         try:
-            children = list(os.scandir(root))
+            children = list(os.scandir(candidate))
         except OSError:
             continue
         for child in children:
@@ -251,14 +267,17 @@ def scan_folder_installs(roots: Iterable[Path]) -> list[Installation]:
                 continue
             folder = Path(child.path)
             if (folder / TERMINAL_EXE).is_file():
-                result.append(
-                    Installation(
-                        name=folder.name,
-                        install_dir=folder,
-                        terminal_path=folder / TERMINAL_EXE,
-                        sources={"folder"},
+                key = normalize(folder)
+                if key not in seen:
+                    result.append(
+                        Installation(
+                            name=folder.name,
+                            install_dir=folder,
+                            terminal_path=folder / TERMINAL_EXE,
+                            sources={"folder"},
+                        )
                     )
-                )
+                    seen.add(key)
     return result
 
 
@@ -302,13 +321,15 @@ def scan_data_folders(root: Path | None) -> list[DataFolder]:
 
 
 def folder_size(path: Path | None) -> int | None:
-    """Bytes under ``path`` without following links/junctions.
+    """Bytes under a real directory, without following links or junctions."""
 
-    ``None`` when the folder does not exist, so a missing path is shown as
-    missing rather than as 0 B.
-    """
-
-    if path is None or not os.path.isdir(path):
+    if path is None or not path.is_dir():
+        return None
+    try:
+        root_info = path.stat(follow_symlinks=False)
+    except OSError:
+        return None
+    if path.is_symlink() or getattr(root_info, "st_file_attributes", 0) & 0x400:
         return None
     total = 0
     stack = [str(path)]
@@ -332,6 +353,47 @@ def folder_size(path: Path | None) -> int | None:
     return total
 
 
+class InstallationSelectionError(RuntimeError):
+    """A requested installation cannot be selected unambiguously."""
+
+    def __init__(self, key: str) -> None:
+        super().__init__(key)
+        self.key = key
+
+
+def select_installation(
+    installations: Sequence[Installation],
+    *,
+    selected_path: Path | None = None,
+    selected_id: str | None = None,
+) -> Installation:
+    candidates = [
+        item
+        for item in installations
+        if not item.stale and item.terminal_path is not None and item.terminal_path.is_file()
+    ]
+    if selected_path is not None:
+        target = Path(selected_path).expanduser()
+        if target.is_dir():
+            target = target / TERMINAL_EXE
+        target_key = normalize(target)
+        candidates = [
+            item
+            for item in candidates
+            if item.terminal_path is not None
+            and normalize(item.terminal_path) == target_key
+        ]
+    if selected_id is not None:
+        if not selected_id.strip():
+            raise ValueError("selected_id cannot be empty")
+        candidates = [item for item in candidates if selected_id in item.configured_ids]
+    if not candidates:
+        raise InstallationSelectionError("mt5.discovery.selection_not_found")
+    if len(candidates) != 1:
+        raise InstallationSelectionError("mt5.discovery.selection_ambiguous")
+    return candidates[0]
+
+
 def discover(
     instances: list[TerminalInstance],
     app_data_dir: Path,
@@ -339,6 +401,7 @@ def discover(
     environ: dict[str, str] | None = None,
     process_lister: Callable[[], dict[int, str]] | None = None,
     with_sizes: bool = False,
+    search_roots: Iterable[Path] = (),
 ) -> list[Installation]:
     found: dict[str, Installation] = {}
 
@@ -363,7 +426,7 @@ def discover(
 
     for item in registry_installations(registry_reader()):
         merge(item)
-    for item in scan_folder_installs(program_folders(environ)):
+    for item in scan_folder_installs([*program_folders(environ), *search_roots]):
         merge(item)
     managed_root = Path(app_data_dir) / PORTABLE_DIR
     for item in scan_folder_installs([managed_root]):
@@ -382,7 +445,7 @@ def discover(
                 )
             )
     for instance in instances:
-        key = normalize(Path(instance.terminalPath).parent)
+        key = normalize(Path(instance.terminal_path).parent)
         if key in found:
             found[key].configured_ids.append(instance.id)
             found[key].sources.add("app")
