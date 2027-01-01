@@ -115,7 +115,8 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(result.pid, 456)
             self.assertFalse(result.reused_existing)
             command = starter.call_args.args[0]
-            self.assertEqual(command, [str(executable), "/portable"])
+            self.assertEqual(Path(command[0]).resolve(), executable.resolve())
+            self.assertEqual(command[1:], ["/portable"])
 
     def test_launch_reuses_one_existing_instance_without_starting_another(self):
         with tempfile.TemporaryDirectory() as directory:
