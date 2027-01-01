@@ -66,7 +66,7 @@ class MT5API(Protocol):
     def terminal_info(self) -> _TerminalInfo | None: ...
     def account_info(self) -> _AccountInfo | None: ...
     def version(self) -> tuple[int, int, str] | None: ...
-    def last_error(self) -> tuple[int, str]: ...
+    def last_error(self) -> object: ...
     def symbol_info_tick(self, symbol: str) -> _TickInfo | None: ...
 
 
@@ -88,11 +88,14 @@ class OfficialMetaTrader5Adapter:
     def _error(api: MT5API) -> tuple[int, str] | None:
         try:
             value = api.last_error()
-            if isinstance(value, tuple) and len(value) >= 2:
-                return int(value[0]), str(value[1])
         except (AttributeError, TypeError, ValueError, RuntimeError):
             return None
-        return None
+        if not isinstance(value, tuple) or len(value) != 2:
+            return None
+        code, message = value
+        if isinstance(code, bool) or not isinstance(code, int) or not isinstance(message, str):
+            return None
+        return code, message
 
     def connect(
         self,
@@ -276,9 +279,9 @@ class OfficialMetaTrader5Adapter:
     def _account(raw: _AccountInfo | None) -> AccountIdentity | None:
         if raw is None:
             return None
-        login = int(raw.login)
-        server = str(raw.server).strip()
-        if login <= 0 or not server:
+        login = _optional_int(raw.login)
+        server = _optional_text(raw.server)
+        if login is None or login <= 0 or server is None:
             return None
         return AccountIdentity(
             login=login,
@@ -348,24 +351,24 @@ class OfficialMetaTrader5Adapter:
 
 
 def _optional_text(value: object) -> str | None:
-    text = str(value).strip() if value is not None else ""
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
     return text or None
 
 
 def _optional_int(value: object) -> int | None:
-    try:
-        return int(value) if value is not None else None
-    except (TypeError, ValueError):
+    if isinstance(value, bool) or not isinstance(value, int):
         return None
+    return value
 
 
 def _optional_float(value: object) -> float | None:
-    try:
-        result = float(value)
-    except (TypeError, ValueError):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
+    result = float(value)
     return result if math.isfinite(result) else None
 
 
 def _optional_bool(value: object) -> bool | None:
-    return bool(value) if value is not None else None
+    return value if isinstance(value, bool) else None

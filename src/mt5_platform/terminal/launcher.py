@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
-import subprocess
+import subprocess  # nosec B404 -- SEC-EXC-001: argv-only Popen with shell=False; see docs/SECURITY-EXCEPTIONS.md.
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -103,6 +103,7 @@ class TerminalLauncher:
                         cwd=str(target.parent),
                         close_fds=True,
                         creationflags=flags,
+                        shell=False,
                     )
                 except OSError as error:
                     raise TerminalLaunchError("mt5.launch.process_start_failed") from error

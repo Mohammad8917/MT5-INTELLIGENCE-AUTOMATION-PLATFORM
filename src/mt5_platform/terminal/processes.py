@@ -19,7 +19,7 @@ PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 WM_CLOSE = 0x0010
 
 
-def normalize(path: str | os.PathLike) -> str:
+def normalize(path: str | os.PathLike[str]) -> str:
     return os.path.normcase(os.path.abspath(str(path)))
 
 
@@ -59,7 +59,7 @@ def running_executables() -> dict[int, str]:
 
     if os.name != "nt":
         return {}
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
     kernel32.OpenProcess.restype = wintypes.HANDLE
     kernel32.QueryFullProcessImageNameW.argtypes = [
@@ -71,7 +71,7 @@ def running_executables() -> dict[int, str]:
     kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
     enum = getattr(kernel32, "K32EnumProcesses", None)
     if enum is None:
-        enum = ctypes.WinDLL("psapi").EnumProcesses  # type: ignore[attr-defined]
+        enum = ctypes.WinDLL("psapi").EnumProcesses
     size = 4096
     while True:
         pids = (wintypes.DWORD * size)()
@@ -98,7 +98,7 @@ def running_executables() -> dict[int, str]:
     return result
 
 
-def pids_under(folder: str | os.PathLike, processes: dict[int, str] | None = None) -> list[int]:
+def pids_under(folder: str | os.PathLike[str], processes: dict[int, str] | None = None) -> list[int]:
     """Processes whose executable lives inside ``folder``."""
 
     root = normalize(folder).rstrip("\\/") + os.sep
@@ -111,7 +111,7 @@ def request_close(pids: list[int]) -> int:
 
     if os.name != "nt" or not pids:
         return 0
-    user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
     wanted = set(pids)
     windows: list[int] = []
     callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)

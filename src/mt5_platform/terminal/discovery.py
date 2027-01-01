@@ -184,6 +184,20 @@ def registry_installations(entries: Iterable[dict[str, Any]]) -> list[Installati
         folder, has_terminal = resolve_entry_folder(entry)
         if "metatrader 4" in name.lower():
             continue
+        if folder is None:
+            if is_metatrader5_name(name):
+                result.append(
+                    Installation(
+                        name=name,
+                        install_dir=None,
+                        uninstall_string=entry.get("UninstallString"),
+                        quiet_uninstall_string=entry.get("QuietUninstallString"),
+                        registry_key=entry.get("_key"),
+                        sources={"registry"},
+                        stale=True,
+                    )
+                )
+            continue
         if not has_terminal:
             if not is_metatrader5_name(name):
                 continue
@@ -286,7 +300,7 @@ def read_origin(folder: Path) -> str | None:
     except OSError:
         return None
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
-        encodings = ("utf-16",)
+        encodings: tuple[str, ...] = ("utf-16",)
     elif raw.startswith(b"\xef\xbb\xbf"):
         encodings = ("utf-8-sig",)
     elif b"\x00" in raw:

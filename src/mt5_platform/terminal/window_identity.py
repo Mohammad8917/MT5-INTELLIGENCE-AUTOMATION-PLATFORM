@@ -10,17 +10,25 @@ import ctypes
 import logging
 import os
 import re
-import subprocess
 import threading
 from collections.abc import Mapping, Sequence
 from ctypes import wintypes
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol
 
 from . import processes
 
 MAIN_CLASS = "MetaQuotes::MetaTrader::5.00"
-_launches: dict[str, subprocess.Popen[bytes]] = {}
+
+
+class _ProcessHandle(Protocol):
+    pid: int
+
+    def poll(self) -> int | None: ...
+
+
+_launches: dict[str, _ProcessHandle] = {}
 _lock = threading.Lock()
 _missing: dict[str, tuple[int | None, str, tuple[tuple[int, int, str], ...]]] = {}
 logger = logging.getLogger("mt5_platform.terminal.window_identity")
@@ -107,7 +115,7 @@ def _key(path: str | Path) -> str:
     return processes.normalize(path)
 
 
-def remember_launch(path: str | Path, process: subprocess.Popen[bytes]) -> None:
+def remember_launch(path: str | Path, process: _ProcessHandle) -> None:
     # Popen.poll verifies this process handle, so PID reuse cannot select a new app.
     with _lock:
         _launches[_key(path)] = process

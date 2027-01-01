@@ -6,7 +6,9 @@ when a process exits, so a crash cannot leave a permanently-held stale lock.
 
 from __future__ import annotations
 
+import math
 import os
+import sys
 import time
 from pathlib import Path
 from typing import IO
@@ -18,8 +20,13 @@ class LaunchLockError(RuntimeError):
 
 class LaunchLock:
     def __init__(self, lock_path: Path, timeout: float = 0.0) -> None:
-        if timeout < 0:
-            raise ValueError("timeout must be non-negative")
+        if (
+            isinstance(timeout, bool)
+            or not isinstance(timeout, (int, float))
+            or not math.isfinite(timeout)
+            or timeout < 0
+        ):
+            raise ValueError("timeout must be a finite non-negative number")
         self.path = Path(lock_path)
         self.timeout = timeout
         self._file: IO[bytes] | None = None
@@ -34,7 +41,7 @@ class LaunchLock:
         while True:
             try:
                 stream.seek(0)
-                if os.name == "nt":
+                if sys.platform == "win32":
                     import msvcrt
 
                     msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
@@ -56,7 +63,7 @@ class LaunchLock:
             return
         try:
             stream.seek(0)
-            if os.name == "nt":
+            if sys.platform == "win32":
                 import msvcrt
 
                 msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)

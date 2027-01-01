@@ -32,7 +32,7 @@ logger = logging.getLogger("mt5_platform.terminal")
 SW_HIDE = 0
 SW_RESTORE = 9
 GW_OWNER = 4
-_controllers = weakref.WeakSet()
+_controllers: weakref.WeakSet["TerminalWindows"] = weakref.WeakSet()
 _setup_lock = threading.RLock()
 _setup_depth = 0
 # Setup/login flows for an existing terminal path: only that path's controller
