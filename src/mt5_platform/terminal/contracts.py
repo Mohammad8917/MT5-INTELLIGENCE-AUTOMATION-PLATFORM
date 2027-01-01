@@ -34,6 +34,7 @@ class ConnectionState(StrEnum):
 class DataFreshness(StrEnum):
     FRESH = "fresh"
     STALE = "stale"
+    INVALID = "invalid"
     UNKNOWN = "unknown"
 
 
@@ -140,7 +141,7 @@ class ConnectionSnapshot:
         if self.terminal_broker_matches and self.expected_broker is None:
             raise ValueError("terminal_broker_matches requires an expected broker")
         if (
-            self.data_freshness in {DataFreshness.FRESH, DataFreshness.STALE}
+            self.data_freshness in {DataFreshness.FRESH, DataFreshness.STALE, DataFreshness.INVALID}
             and self.tick_time_utc is None
         ):
             raise ValueError("fresh or stale data requires an observed tick time")
