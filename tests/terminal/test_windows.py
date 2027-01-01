@@ -9,7 +9,6 @@ import unittest
 from unittest.mock import Mock, patch
 
 from mt5_platform.terminal import windows
-from mt5_platform.terminal.processes import exact_pids
 
 
 class TerminalWindowTests(unittest.TestCase):
@@ -80,7 +79,7 @@ class TerminalWindowTests(unittest.TestCase):
                 12: "C:/Broker Copy/terminal64.exe",
             },
         ):
-            self.assertEqual(exact_pids("C:/Broker/terminal64.exe"), {10})
+            self.assertEqual(windows.exact_pids("C:/Broker/terminal64.exe"), {10})
 
     def test_hide_and_show_touch_only_current_pid_and_keep_helper_windows_hidden(self) -> None:
         visible = {101: True, 102: False, 103: False}
