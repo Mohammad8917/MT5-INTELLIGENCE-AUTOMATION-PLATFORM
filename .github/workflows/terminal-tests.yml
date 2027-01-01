@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: terminal-tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   unit-tests:
     name: Windows / Python ${{ matrix.python-version }}
@@ -25,10 +29,10 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@6d4b3c2e1b6a4d2e1c0a4a7e8b3b4c9d2e5f8a9c # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
           allow-prereleases: true
