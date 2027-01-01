@@ -8,6 +8,7 @@ and inspects its current authenticated session.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import math
 from importlib import import_module
 from pathlib import Path
 from types import ModuleType
@@ -159,6 +160,16 @@ class OfficialMetaTrader5Adapter:
             name=_optional_text(getattr(raw, "name", None)),
             currency=_optional_text(getattr(raw, "currency", None)),
             trade_mode=_optional_int(getattr(raw, "trade_mode", None)),
+            leverage=_optional_int(getattr(raw, "leverage", None)),
+            balance=_optional_float(getattr(raw, "balance", None)),
+            credit=_optional_float(getattr(raw, "credit", None)),
+            profit=_optional_float(getattr(raw, "profit", None)),
+            equity=_optional_float(getattr(raw, "equity", None)),
+            margin=_optional_float(getattr(raw, "margin", None)),
+            margin_free=_optional_float(getattr(raw, "margin_free", None)),
+            margin_level=_optional_float(getattr(raw, "margin_level", None)),
+            trade_allowed=_optional_bool(getattr(raw, "trade_allowed", None)),
+            trade_expert=_optional_bool(getattr(raw, "trade_expert", None)),
         )
 
     @staticmethod
@@ -219,3 +230,15 @@ def _optional_int(value: object) -> int | None:
         return int(value) if value is not None else None
     except (TypeError, ValueError):
         return None
+
+
+def _optional_float(value: object) -> float | None:
+    try:
+        result = float(value)
+    except (TypeError, ValueError):
+        return None
+    return result if math.isfinite(result) else None
+
+
+def _optional_bool(value: object) -> bool | None:
+    return bool(value) if value is not None else None
