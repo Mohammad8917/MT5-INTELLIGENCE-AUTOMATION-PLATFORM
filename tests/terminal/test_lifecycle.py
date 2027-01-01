@@ -79,7 +79,9 @@ class _FakeMT5:
         return (1, "success")
 
     def symbol_info_tick(self, symbol):
-        return SimpleNamespace(time=datetime.now(timezone.utc).timestamp() - self.tick_age)
+        return SimpleNamespace(
+            time=datetime.now(timezone.utc).timestamp() - self.tick_age
+        )
 
 
 class LifecycleTests(unittest.TestCase):
@@ -319,7 +321,10 @@ class LifecycleTests(unittest.TestCase):
                 raise OSError("temporary")
             return "connected"
 
-        result = recovery.run(reconnect, is_retryable=lambda error: isinstance(error, OSError))
+        result = recovery.run(
+            reconnect,
+            is_retryable=lambda error: isinstance(error, OSError),
+        )
         self.assertEqual(result, "connected")
         self.assertEqual(len(calls), 3)
         self.assertEqual(delays, [1.0, 2.0])
@@ -338,14 +343,20 @@ class LifecycleTests(unittest.TestCase):
 
     def test_activation_maximizes_and_verifies_the_main_window(self):
         api = Mock()
-        api.ShowWindowAsync.return_value = False  # return value is prior visibility, not success
+        # ShowWindowAsync returns prior visibility, not operation success.
+        api.ShowWindowAsync.return_value = False
         api.SetForegroundWindow.return_value = True
         before = WindowObservation(10, 20, WindowState.MINIMIZED, False)
         after = WindowObservation(10, 20, WindowState.VISIBLE, True, True)
-        with patch("mt5_platform.terminal.window_state._user32", return_value=api), patch(
+        with (
+            patch("mt5_platform.terminal.window_state._user32", return_value=api),
+            patch(
             "mt5_platform.terminal.window_state._main_windows", return_value=[(10, 20)]
         ), patch(
-            "mt5_platform.terminal.window_state.inspect_window", side_effect=[before, after]
+                "mt5_platform.terminal.window_state.inspect_window",
+                side_effect=[before, after],
+            ),
+        ):
         ):
             observed = activate_and_maximize(
                 Path("C:/MT5/terminal64.exe"),
@@ -357,7 +368,9 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(api.ShowWindowAsync.call_args_list[1].args, (10, 3))
 
     def test_activation_refuses_not_responding_window(self):
-        with patch("mt5_platform.terminal.window_state._user32", return_value=Mock()), patch(
+        with (
+            patch("mt5_platform.terminal.window_state._user32", return_value=Mock()),
+            patch(
             "mt5_platform.terminal.window_state._main_windows", return_value=[(10, 20)]
         ), patch(
             "mt5_platform.terminal.window_state.inspect_window",
