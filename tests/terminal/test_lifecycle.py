@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import subprocess
 import sys
-import time
 import tempfile
 import threading
+import time
 import unittest
 from datetime import UTC, datetime
 from pathlib import Path
@@ -29,6 +29,9 @@ from mt5_platform.terminal.contracts import (
 from mt5_platform.terminal.launcher import TerminalLauncher, TerminalLaunchError
 from mt5_platform.terminal.monitor import (
     ConnectionMonitor,
+    TerminalProcessIdentityUnverifiedError,
+    TerminalWindowMissingError,
+    TerminalWindowStateUnknownError,
     TerminalWindowUnresponsiveError,
 )
 from mt5_platform.terminal.recovery import ConnectionRecovery, RecoveryFailed
@@ -49,6 +52,7 @@ class _FakeProcess:
 
     def poll(self) -> int | None:
         return None
+
 
 class _FakeMT5:
     def __init__(
@@ -435,6 +439,61 @@ with LaunchLock(Path(sys.argv[1])):
         ):
             OfficialMetaTrader5Adapter(_FakeMT5()).connect(Path(directory) / "wrong.exe")
 
+    def test_connection_rejects_invalid_adapter_parameters_before_initializing(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            invalid = (
+                {"timeout_ms": True},
+                {"timeout_ms": 0},
+                {"timeout_ms": 1.5},
+                {"portable": 1},
+                {"expected_login": True},
+                {"expected_login": 0},
+                {"expected_server": ""},
+                {"expected_broker": 1},
+                {"freshness_symbol": ""},
+                {"max_tick_age_seconds": True},
+                {"max_tick_age_seconds": float("nan")},
+                {"max_tick_age_seconds": float("inf")},
+                {"max_tick_age_seconds": -1},
+            )
+            for options in invalid:
+                api = _FakeMT5()
+                with self.subTest(options=options), self.assertRaises(ValueError):
+                    OfficialMetaTrader5Adapter(api).connect(executable, **options)
+                self.assertEqual(api.initialize_calls, [])
+
+    def test_connection_observe_rejects_invalid_identity_and_freshness_inputs(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            api = _FakeMT5()
+            adapter = OfficialMetaTrader5Adapter(api)
+            adapter.connect(
+                executable,
+                expected_login=123456,
+                expected_server="Broker-Demo",
+                expected_broker="Broker Ltd",
+                freshness_symbol="EURUSD",
+            )
+            base = {
+                "expected_login": 123456,
+                "expected_server": "Broker-Demo",
+                "expected_broker": "Broker Ltd",
+                "freshness_symbol": "EURUSD",
+            }
+            invalid = (
+                {"expected_login": True},
+                {"expected_server": ""},
+                {"expected_broker": ""},
+                {"freshness_symbol": ""},
+                {"max_tick_age_seconds": float("nan")},
+                {"max_tick_age_seconds": float("inf")},
+            )
+            for options in invalid:
+                with self.subTest(options=options), self.assertRaises(ValueError):
+                    adapter.observe(executable, **(base | options))
+            adapter.shutdown()
+
     def test_connection_rejects_second_initialize_until_shutdown(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
@@ -812,6 +871,7 @@ with LaunchLock(Path(sys.argv[1])):
             self.assertEqual(len(changes), 1)
             self.assertEqual(changes[0].previous_login, 123456)
             self.assertEqual(changes[0].current_login, 999999)
+            self.assertEqual(changes[0].observed_at, snapshot.observed_at)
             self.assertEqual(len(api.initialize_calls), 1)
             supervisor.close()
 
@@ -885,7 +945,7 @@ with LaunchLock(Path(sys.argv[1])):
             self.assertEqual(len(api.initialize_calls), 1)
             supervisor.close()
 
-    def test_monitor_does_not_infer_crash_when_process_inspection_is_unknown(self) -> None:
+    def test_monitor_does_not_infer_crash_but_fails_closed_on_unknown_process_identity(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             api = _FakeMT5()
@@ -901,14 +961,64 @@ with LaunchLock(Path(sys.argv[1])):
                 freshness_symbol="EURUSD",
             )
             supervisor.connect()
+            recovery = Mock()
             monitor = ConnectionMonitor(
                 supervisor,
                 preflight=lambda: TerminalObservation(executable, (), (), None, None),
+                recovery_callback=recovery,
             )
-            snapshot = monitor.poll_once()
-            self.assertTrue(snapshot.connection_ready)
-            self.assertEqual(machine.state, ConnectionState.CONNECTED)
+            with patch.object(
+                supervisor,
+                "refresh",
+                side_effect=AssertionError("unknown process identity must not be polled"),
+            ):
+                with self.assertRaises(TerminalProcessIdentityUnverifiedError):
+                    monitor.poll_once()
+            self.assertEqual(machine.state, ConnectionState.DEGRADED)
+            self.assertEqual(len(api.initialize_calls), 1)
+            recovery.assert_not_called()
             supervisor.close()
+
+    def test_monitor_fails_closed_when_process_has_no_main_window_or_unknown_window_state(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            cases = (
+                ((), TerminalWindowMissingError),
+                (
+                    (WindowObservation(10, 456, WindowState.UNKNOWN, None),),
+                    TerminalWindowStateUnknownError,
+                ),
+            )
+            for windows, error_type in cases:
+                api = _FakeMT5()
+                machine = ConnectionStateMachine()
+                supervisor = ConnectionSupervisor(
+                    OfficialMetaTrader5Adapter(api),
+                    machine,
+                    ConnectionRecovery(sleep=lambda _delay: None),
+                    executable,
+                    expected_login=123456,
+                    expected_server="Broker-Demo",
+                    expected_broker="Broker Ltd",
+                    freshness_symbol="EURUSD",
+                )
+                supervisor.connect()
+                monitor = ConnectionMonitor(
+                    supervisor,
+                    preflight=lambda windows=windows: TerminalObservation(
+                        executable, (456,), windows, True, True
+                    ),
+                )
+                with patch.object(
+                    supervisor,
+                    "refresh",
+                    side_effect=AssertionError("unverified window state must not be polled"),
+                ):
+                    with self.assertRaises(error_type):
+                        monitor.poll_once()
+                self.assertEqual(machine.state, ConnectionState.DEGRADED)
+                self.assertEqual(len(api.initialize_calls), 1)
+                supervisor.close()
 
     def test_monitor_start_stop_runs_periodic_observations(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -1130,6 +1240,57 @@ with LaunchLock(Path(sys.argv[1])):
                 monitor.start.assert_called_once()
                 runtime.close()
                 monitor.stop.assert_called_once()
+
+    def test_runtime_closes_all_resources_when_monitor_stop_times_out(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            snapshot = ConnectionSnapshot(
+                observed_at=datetime.now(UTC),
+                terminal_path=executable,
+                terminal_version=TerminalVersion(500, 0, 4600),
+                terminal_connected=True,
+                account=AccountIdentity(123456, "Broker-Demo", company="Broker Ltd"),
+                expected_login=123456,
+                expected_server="Broker-Demo",
+                expected_broker="Broker Ltd",
+                account_matches=True,
+                data_freshness=DataFreshness.FRESH,
+                tick_time_utc=datetime.now(UTC),
+                last_error=None,
+                observed_terminal_path=executable.parent,
+                terminal_path_matches=True,
+                terminal_build_matches=True,
+                terminal_broker_matches=True,
+                terminal_responsive=True,
+            )
+            launcher = Mock()
+            launcher.launch.return_value = SimpleNamespace(
+                executable=executable, pid=456, reused_existing=False, process_stamp=123
+            )
+            supervisor = Mock()
+            supervisor.connect.return_value = snapshot
+            controller = Mock()
+            controller.activate_and_maximize.return_value = WindowObservation(
+                10, 456, WindowState.VISIBLE, True, True
+            )
+            with patch("mt5_platform.terminal.runtime.ConnectionMonitor") as monitor_factory:
+                monitor = monitor_factory.return_value
+                monitor.stop.side_effect = TimeoutError("mt5.monitor.stop_timeout")
+                runtime = TerminalRuntime(
+                    executable,
+                    launcher,
+                    supervisor,
+                    window_factory=lambda _path: controller,
+                    process_stamper=lambda _pid: 123,
+                    monitor_enabled=True,
+                )
+                runtime.start()
+                with self.assertRaises(TimeoutError):
+                    runtime.close()
+            controller.stop.assert_called_once()
+            supervisor.close.assert_called_once()
+            self.assertEqual(runtime.lifecycle.state.value, "stopped")
+            self.assertIsNone(runtime._monitor)
 
     def test_runtime_rejects_executable_build_mismatch(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
