@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Protocol
 
 from . import processes
+from .config import TerminalConfig
+from .connection import OfficialMetaTrader5Adapter
 from .contracts import (
     ConnectionSnapshot,
     ConnectionState,
@@ -22,9 +24,11 @@ from .discovery import (
     select_installation,
 )
 from .launcher import LaunchResult, TerminalLauncher
+from .recovery import ConnectionRecovery
 from .lifecycle import TerminalLifecycleState, TerminalLifecycleStateMachine
 from .models import TerminalInstance
 from .monitor import AccountIdentityChange, ConnectionMonitor
+from .state_machine import ConnectionStateMachine
 from .supervisor import ConnectionSupervisor
 from .window_state import (
     TerminalObservation,
@@ -111,6 +115,52 @@ class TerminalRuntime:
         self._launch_result: LaunchResult | None = None
         self._monitor: ConnectionMonitor | None = None
         self._lock = threading.RLock()
+
+    @classmethod
+    def from_config(
+        cls,
+        config: TerminalConfig,
+        lock_dir: Path,
+        *,
+        adapter: OfficialMetaTrader5Adapter | None = None,
+        process_stamper: Callable[[int], int | None] = processes.process_stamp,
+        window_factory: Callable[[str], WindowController] = TerminalWindows,
+        monitor_enabled: bool = True,
+        on_snapshot: Callable[[ConnectionSnapshot], None] | None = None,
+        on_state_change: Callable[[ConnectionState], None] | None = None,
+        on_identity_change: Callable[[AccountIdentityChange], None] | None = None,
+        on_error: Callable[[Exception], None] | None = None,
+    ) -> TerminalRuntime:
+        launcher = TerminalLauncher(
+            lock_dir,
+            process_stamper=process_stamper,
+        )
+        supervisor = ConnectionSupervisor(
+            adapter or OfficialMetaTrader5Adapter(),
+            ConnectionStateMachine(),
+            ConnectionRecovery(),
+            config.executable,
+            expected_login=config.expected_login,
+            expected_server=config.expected_server,
+            expected_broker=config.expected_broker,
+            freshness_symbol=config.freshness_symbol,
+            max_tick_age_seconds=config.max_tick_age_seconds,
+        )
+        return cls(
+            config.executable,
+            launcher,
+            supervisor,
+            portable=config.portable,
+            window_factory=window_factory,
+            process_stamper=process_stamper,
+            monitor_enabled=monitor_enabled,
+            monitor_interval_seconds=config.monitor_interval_seconds,
+            auto_recover=config.auto_recover,
+            on_snapshot=on_snapshot,
+            on_state_change=on_state_change,
+            on_identity_change=on_identity_change,
+            on_error=on_error,
+        )
 
     @classmethod
     def from_discovery(
