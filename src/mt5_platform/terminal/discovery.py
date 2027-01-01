@@ -372,7 +372,7 @@ def discover(
         item.managed = True
         merge(item)
     for instance in instances:
-        terminal = Path(instance.terminalPath)
+        terminal = Path(instance.terminal_path)
         if terminal.is_file():
             merge(
                 Installation(
