@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from datetime import timedelta
 from enum import StrEnum
 from math import isfinite
 from pathlib import Path
@@ -104,18 +105,45 @@ class ConnectionSnapshot:
     terminal_responsive: bool = False
 
     def __post_init__(self) -> None:
-        if self.observed_at.tzinfo is None or self.observed_at.utcoffset() is None:
-            raise ValueError("observed_at must be timezone-aware")
-        if self.tick_time_utc is not None and (
-            self.tick_time_utc.tzinfo is None or self.tick_time_utc.utcoffset() is None
+        if (
+            self.observed_at.tzinfo is None
+            or self.observed_at.utcoffset() != timedelta(0)
         ):
-            raise ValueError("tick_time_utc must be timezone-aware")
+            raise ValueError("observed_at must be UTC")
+        if self.tick_time_utc is not None and (
+            self.tick_time_utc.tzinfo is None
+            or self.tick_time_utc.utcoffset() != timedelta(0)
+        ):
+            raise ValueError("tick_time_utc must be UTC")
         if self.expected_login is not None and self.expected_login <= 0:
             raise ValueError("expected login must be positive")
         if self.expected_server is not None and not self.expected_server.strip():
             raise ValueError("expected server cannot be empty")
         if self.expected_broker is not None and not self.expected_broker.strip():
             raise ValueError("expected broker cannot be empty")
+        if self.account_matches:
+            if (
+                self.account is None
+                or self.expected_login is None
+                or self.expected_server is None
+                or self.expected_broker is None
+                or self.account.login != self.expected_login
+                or self.account.server.casefold() != self.expected_server.casefold()
+                or self.account.company is None
+                or self.account.company.casefold() != self.expected_broker.casefold()
+            ):
+                raise ValueError("account_matches contradicts expected account identity")
+        if self.terminal_path_matches and self.observed_terminal_path is None:
+            raise ValueError("terminal_path_matches requires an observed path")
+        if self.terminal_build_matches and self.terminal_version is None:
+            raise ValueError("terminal_build_matches requires a terminal version")
+        if self.terminal_broker_matches and self.expected_broker is None:
+            raise ValueError("terminal_broker_matches requires an expected broker")
+        if (
+            self.data_freshness in {DataFreshness.FRESH, DataFreshness.STALE}
+            and self.tick_time_utc is None
+        ):
+            raise ValueError("fresh or stale data requires an observed tick time")
 
     @property
     def broker_connected(self) -> bool:
