@@ -12,12 +12,16 @@ import logging
 import os
 import threading
 import weakref
+from typing import TYPE_CHECKING
 from contextlib import contextmanager
 from ctypes import wintypes
 from pathlib import Path
 
 from . import processes
 from . import window_identity
+
+if TYPE_CHECKING:
+    from .window_state import WindowObservation
 
 logger = logging.getLogger("mt5_platform.terminal")
 SW_HIDE = 0
@@ -300,7 +304,9 @@ class TerminalWindows:
             self.hidden = False
             return self._apply(True)
 
-    def activate_and_maximize(self, timeout_seconds: float = 3.0):
+    def activate_and_maximize(
+        self, timeout_seconds: float = 3.0
+    ) -> WindowObservation:
         """Restore, foreground and maximize this controller's exact terminal."""
         from .window_state import activate_and_maximize
 
