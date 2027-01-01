@@ -26,6 +26,7 @@ from mt5_platform.terminal.recovery import ConnectionRecovery, RecoveryFailed
 from mt5_platform.terminal.single_instance import LaunchLock
 from mt5_platform.terminal.state_machine import ConnectionStateMachine
 from mt5_platform.terminal.supervisor import ConnectionSupervisor
+from mt5_platform.terminal.runtime import TerminalRuntime
 from mt5_platform.terminal.window_state import (
     WindowControlError,
     WindowObservation,
@@ -445,6 +446,80 @@ class LifecycleTests(unittest.TestCase):
             self.assertTrue(snapshot.broker_connected)
             self.assertFalse(snapshot.account_verified)
             adapter.shutdown()
+
+
+    def test_runtime_runs_launch_verify_and_window_activation_in_order(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            account = AccountIdentity(123456, "Broker-Demo")
+            snapshot = ConnectionSnapshot(
+                observed_at=datetime.now(timezone.utc),
+                terminal_path=executable,
+                terminal_version=TerminalVersion(500, 0, 4600),
+                terminal_connected=True,
+                account=account,
+                expected_login=123456,
+                expected_server="Broker-Demo",
+                account_matches=True,
+                data_freshness=DataFreshness.UNKNOWN,
+                tick_time_utc=None,
+                last_error=None,
+            )
+            launch = SimpleNamespace(pid=456, reused_existing=False)
+            launcher = Mock()
+            launcher.launch.return_value = launch
+            supervisor = Mock()
+            supervisor.connect.return_value = snapshot
+            window = WindowObservation(10, 20, WindowState.VISIBLE, True, True)
+            controller = Mock()
+            controller.activate_and_maximize.return_value = window
+            runtime = TerminalRuntime(
+                executable,
+                launcher,
+                supervisor,
+                window_factory=lambda _path: controller,
+            )
+            result = runtime.start()
+            self.assertEqual(result.launch, launch)
+            self.assertEqual(result.connection, snapshot)
+            self.assertEqual(result.window, window)
+            controller.identify.assert_called_once_with(123456, "Broker-Demo")
+            controller.attach.assert_called_once()
+            runtime.close()
+            controller.stop.assert_called_once()
+            supervisor.close.assert_called_once()
+
+    def test_runtime_cleans_up_connection_when_window_activation_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            snapshot = ConnectionSnapshot(
+                observed_at=datetime.now(timezone.utc),
+                terminal_path=executable,
+                terminal_version=None,
+                terminal_connected=True,
+                account=AccountIdentity(123456, "Broker-Demo"),
+                expected_login=123456,
+                expected_server="Broker-Demo",
+                account_matches=True,
+                data_freshness=DataFreshness.UNKNOWN,
+                tick_time_utc=None,
+                last_error=None,
+            )
+            launcher = Mock()
+            supervisor = Mock()
+            supervisor.connect.return_value = snapshot
+            controller = Mock()
+            controller.activate_and_maximize.side_effect = RuntimeError("window failed")
+            runtime = TerminalRuntime(
+                executable,
+                launcher,
+                supervisor,
+                window_factory=lambda _path: controller,
+            )
+            with self.assertRaises(RuntimeError):
+                runtime.start()
+            controller.stop.assert_called_once()
+            supervisor.close.assert_called_once()
 
 
 if __name__ == "__main__":
