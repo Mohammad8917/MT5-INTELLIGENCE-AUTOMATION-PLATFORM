@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import threading
-from typing import ClassVar
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import ClassVar
 
 from .contracts import ConnectionSnapshot, ConnectionState
 
