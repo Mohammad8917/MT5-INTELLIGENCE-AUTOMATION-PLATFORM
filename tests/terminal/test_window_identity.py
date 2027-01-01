@@ -152,7 +152,7 @@ class WindowIdentityTests(unittest.TestCase):
                 executables={20: self.new, 30: self.new},
             )
 
-    def test_missing_window_logs_once_per_state_with_account_and_candidates(self) -> None:
+    def test_missing_window_logs_once_per_state_without_account_or_titles(self) -> None:
         self.aliases = self.correct_paths
         with patch.object(identity, "logger") as logger:
             self.assertEqual(self.select(999), [])
@@ -160,8 +160,10 @@ class WindowIdentityTests(unittest.TestCase):
             logger.warning.assert_called_once()
             args = logger.warning.call_args.args
             self.assertIn("mt5.window.not_found", args[0])
-            self.assertEqual(args[2:4], (999, "Broker-Demo"))
-            self.assertIn("111 - Broker-Demo - Old", repr(args[4]))
+            self.assertEqual(args[1:], (True, True, 2))
+            self.assertNotIn("999", repr(args))
+            self.assertNotIn("Broker-Demo", repr(args))
+            self.assertNotIn("111 - Broker-Demo - Old", repr(args))
             self.select(222)  # recovery resets the missing-state warning
             self.assertEqual(self.select(999), [])
             self.assertEqual(logger.warning.call_count, 2)
