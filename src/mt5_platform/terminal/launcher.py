@@ -49,10 +49,11 @@ class TerminalLauncher:
 
     @staticmethod
     def _matching_pids(executable: Path, processes_by_pid: dict[int, str]) -> list[int]:
-        target = processes.normalize(executable)
+        target = processes.normalize(Path(executable).resolve())
         return sorted(
-            pid for pid, path in processes_by_pid.items()
-            if processes.normalize(path) == target
+            pid
+            for pid, path in processes_by_pid.items()
+            if processes.normalize(Path(path).resolve()) == target
         )
 
     def launch(
