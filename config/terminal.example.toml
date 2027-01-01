@@ -1,0 +1,17 @@
+# Copy to terminal.toml and replace every example value.
+# terminal.toml is ignored by Git because it contains account/environment identifiers.
+
+[terminal]
+path = "C:/Program Files/MetaTrader 5/terminal64.exe"
+portable = false
+
+[connection]
+expected_login = 12345678
+expected_server = "Broker-Demo"
+expected_broker = "Broker Ltd"
+freshness_symbol = "EURUSD"
+max_tick_age_seconds = 120.0
+
+[monitor]
+interval_seconds = 2.0
+auto_recover = true
