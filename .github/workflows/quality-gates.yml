@@ -321,30 +321,49 @@ jobs:
         run: uv run --frozen pytest
       - name: Run mutation testing
         run: uv run --frozen mutmut run
-      - name: Fail if any generated mutant is not killed
+      - name: Validate every mutation result
+        id: mutation
         shell: pwsh
         run: |
-          $results = uv run --frozen mutmut results --all true
+          $results = @(uv run --frozen mutmut results --all)
           if ($LASTEXITCODE -ne 0) {
-            exit $LASTEXITCODE
+            throw "Unable to retrieve Mutmut 3.10.0 results"
           }
-          $mutantLines = @($results | Where-Object { $_ -match '^\s+\S+:\s+\S+
-      - name: Publish mutation summary
-        if: always()
-        run: uv run --frozen mutmut results
- })
+          $results | Set-Content -Path mutation-results.txt -Encoding utf8
+          $mutantLines = @($results | Where-Object { $_ -match '^\s+.+:\s+\S+$' })
           if ($mutantLines.Count -eq 0) {
-            throw "Mutation testing produced no result records"
+            throw "Mutation testing produced no mutant result records"
           }
-          $notKilled = @($mutantLines | Where-Object { $_ -notmatch ':\s+killed
-      - name: Publish mutation summary
-        if: always()
-        run: uv run --frozen mutmut results
- })
+          $notKilled = @($mutantLines | Where-Object { $_ -notmatch '^\s+.+:\s+killed$' })
           if ($notKilled.Count -gt 0) {
             Write-Output $notKilled
-            throw "Mutation testing left mutants alive or unclassified"
+            throw "Mutation testing left mutants alive, skipped, timed out, untested, or unclassified"
           }
+          "result_count=$($mutantLines.Count)" >> $env:GITHUB_OUTPUT
       - name: Publish mutation summary
         if: always()
-        run: uv run --frozen mutmut results
+        shell: pwsh
+        run: |
+          $summary = @(
+            "Mutmut version: 3.10.0 (uv.lock pinned)",
+            "Commit: $env:GITHUB_SHA",
+            "Mutation validation step outcome: ${{ steps.mutation.outcome }}"
+          )
+          if (Test-Path mutation-results.txt) {
+            $count = @(Get-Content mutation-results.txt | Where-Object { $_ -match '^\s+.+:\s+\S+$' }).Count
+            $summary += "Mutant result records: $count"
+            $summary += "Full per-mutant results: mutation-results.txt"
+          } else {
+            $summary += "Mutant results were not produced; inspect the failed preceding step."
+          }
+          $summary | Set-Content -Path mutation-summary.txt -Encoding utf8
+      - name: Upload mutation evidence
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: mutation-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            mutation-summary.txt
+            mutation-results.txt
+          if-no-files-found: warn
+          retention-days: 30
