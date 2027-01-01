@@ -204,7 +204,10 @@ class LifecycleTests(unittest.TestCase):
             self.assertFalse(snapshot.account.trade_expert)
             self.assertEqual(snapshot.terminal_version.build, 4600)
             self.assertEqual(snapshot.data_freshness, DataFreshness.FRESH)
-            self.assertEqual(api.initialize_calls[0][1]["path"], str(executable))
+            self.assertEqual(
+                Path(api.initialize_calls[0][1]["path"]).resolve(),
+                executable.resolve(),
+            )
             adapter.shutdown()
             self.assertEqual(api.shutdown_calls, 1)
 
