@@ -25,6 +25,7 @@ from mt5_platform.terminal.launcher import TerminalLaunchError, TerminalLauncher
 from mt5_platform.terminal.recovery import ConnectionRecovery, RecoveryFailed
 from mt5_platform.terminal.single_instance import LaunchLock
 from mt5_platform.terminal.state_machine import ConnectionStateMachine
+from mt5_platform.terminal.supervisor import ConnectionSupervisor
 from mt5_platform.terminal.window_state import (
     WindowControlError,
     WindowObservation,
@@ -364,6 +365,86 @@ class LifecycleTests(unittest.TestCase):
             with self.assertRaises(WindowControlError) as caught:
                 activate_and_maximize(Path("C:/MT5/terminal64.exe"))
         self.assertEqual(caught.exception.key, "mt5.window.not_responding")
+
+
+    def test_connection_supervisor_requires_exact_expected_account_identity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            api = _FakeMT5()
+            adapter = OfficialMetaTrader5Adapter(api)
+            machine = ConnectionStateMachine()
+            supervisor = ConnectionSupervisor(
+                adapter,
+                machine,
+                ConnectionRecovery(sleep=lambda _delay: None),
+                executable,
+                expected_login=123456,
+                expected_server="Broker-Demo",
+            )
+            snapshot = supervisor.connect()
+            self.assertTrue(snapshot.account_verified)
+            self.assertEqual(machine.state, ConnectionState.ACCOUNT_VERIFIED)
+            supervisor.close()
+
+    def test_connection_supervisor_fails_closed_on_account_mismatch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            adapter = OfficialMetaTrader5Adapter(_FakeMT5())
+            machine = ConnectionStateMachine()
+            supervisor = ConnectionSupervisor(
+                adapter,
+                machine,
+                ConnectionRecovery(sleep=lambda _delay: None),
+                executable,
+                expected_login=999,
+                expected_server="Broker-Demo",
+            )
+            with self.assertRaises(RecoveryFailed):
+                supervisor.connect()
+            self.assertEqual(machine.state, ConnectionState.FAILED)
+
+    def test_connection_supervisor_retries_only_explicit_transient_disconnects(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+
+            class RecoversAfterOneAttempt(_FakeMT5):
+                def __init__(self):
+                    super().__init__(connected=False)
+                    self.reads = 0
+
+                def terminal_info(self):
+                    self.reads += 1
+                    return SimpleNamespace(connected=self.reads > 1)
+
+            api = RecoversAfterOneAttempt()
+            machine = ConnectionStateMachine()
+            supervisor = ConnectionSupervisor(
+                OfficialMetaTrader5Adapter(api),
+                machine,
+                ConnectionRecovery(
+                    max_attempts=2,
+                    base_delay_seconds=0,
+                    max_delay_seconds=0,
+                    sleep=lambda _delay: None,
+                ),
+                executable,
+                expected_login=123456,
+                expected_server="Broker-Demo",
+            )
+            snapshot = supervisor.connect()
+            self.assertTrue(snapshot.account_verified)
+            self.assertEqual(api.reads, 2)
+            self.assertEqual(machine.state, ConnectionState.ACCOUNT_VERIFIED)
+            supervisor.close()
+
+    def test_account_is_not_verified_without_both_expected_identity_fields(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            adapter = OfficialMetaTrader5Adapter(_FakeMT5())
+            snapshot = adapter.connect(executable)
+            self.assertTrue(snapshot.broker_connected)
+            self.assertFalse(snapshot.account_verified)
+            adapter.shutdown()
 
 
 if __name__ == "__main__":
