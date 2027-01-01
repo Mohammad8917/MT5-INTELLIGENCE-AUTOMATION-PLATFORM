@@ -9,7 +9,11 @@ from typing import Callable, Protocol
 from .contracts import ConnectionSnapshot
 from .launcher import LaunchResult, TerminalLauncher
 from .supervisor import ConnectionSupervisor
-from .window_state import WindowObservation
+from .window_state import (
+    TerminalObservation,
+    WindowObservation,
+    inspect_terminal_status,
+)
 from .windows import TerminalWindows
 
 
@@ -47,25 +51,65 @@ class TerminalRuntime:
         self.portable = portable
         self.window_factory = window_factory
         self._window_controller: WindowController | None = None
+        self._launch_result: LaunchResult | None = None
 
     def start(self) -> TerminalRuntimeResult:
+        if self._launch_result is not None:
+            raise RuntimeError("mt5.runtime.already_started")
         launch = self.launcher.launch(self.executable, portable=self.portable)
+        self._launch_result = launch
         try:
             connection = self.supervisor.connect()
-            if connection.account is None or not connection.account_verified:
-                raise RuntimeError("mt5.runtime.account_not_verified")
-            controller = self.window_factory(str(self.executable))
-            self._window_controller = controller
-            controller.identify(connection.account.login, connection.account.server)
-            controller.attach()
-            window = controller.activate_and_maximize()
+            window = self._activate_connection(connection)
             return TerminalRuntimeResult(launch, connection, window)
         except Exception:
             self.close()
             raise
 
+    def recover(self) -> TerminalRuntimeResult:
+        """Restart a crashed terminal if needed, then reverify and reactivate it."""
+        if self._launch_result is None:
+            raise RuntimeError("mt5.runtime.not_started")
+        launch = self.launcher.launch(self.executable, portable=self.portable)
+        self._launch_result = launch
+        try:
+            connection = self.supervisor.recover()
+            window = self._activate_connection(connection)
+            return TerminalRuntimeResult(launch, connection, window)
+        except Exception:
+            self.close()
+            raise
+
+    def recover_connection(self) -> ConnectionSnapshot:
+        return self.recover().connection
+
+    def inspect_status(self) -> TerminalObservation:
+        if self._launch_result is None:
+            raise RuntimeError("mt5.runtime.not_started")
+        return inspect_terminal_status(
+            self.executable, known_pids=(self._launch_result.pid,)
+        )
+
+    def _activate_connection(self, connection: ConnectionSnapshot) -> WindowObservation:
+        if connection.account is None or not connection.account_verified:
+            raise RuntimeError("mt5.runtime.account_not_verified")
+        previous, self._window_controller = self._window_controller, None
+        if previous is not None:
+            previous.stop()
+        controller = self.window_factory(str(self.executable))
+        try:
+            controller.identify(connection.account.login, connection.account.server)
+            controller.attach()
+            window = controller.activate_and_maximize()
+        except Exception:
+            controller.stop()
+            raise
+        self._window_controller = controller
+        return window
+
     def close(self) -> None:
         controller, self._window_controller = self._window_controller, None
         if controller is not None:
             controller.stop()
+        self._launch_result = None
         self.supervisor.close()
