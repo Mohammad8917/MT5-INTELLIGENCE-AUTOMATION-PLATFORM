@@ -70,6 +70,16 @@ class _FakeMT5:
             name="Demo Account",
             currency="USD",
             trade_mode=0,
+            leverage=100,
+            balance=10000.0,
+            credit=0.0,
+            profit=12.5,
+            equity=10012.5,
+            margin=100.0,
+            margin_free=9912.5,
+            margin_level=10012.5,
+            trade_allowed=True,
+            trade_expert=False,
         )
 
     def version(self):
@@ -187,6 +197,11 @@ class LifecycleTests(unittest.TestCase):
             self.assertTrue(snapshot.account_verified)
             self.assertEqual(snapshot.account.login, 123456)
             self.assertEqual(snapshot.account.server, "Broker-Demo")
+            self.assertEqual(snapshot.account.balance, 10000.0)
+            self.assertEqual(snapshot.account.equity, 10012.5)
+            self.assertEqual(snapshot.account.leverage, 100)
+            self.assertTrue(snapshot.account.trade_allowed)
+            self.assertFalse(snapshot.account.trade_expert)
             self.assertEqual(snapshot.terminal_version.build, 4600)
             self.assertEqual(snapshot.data_freshness, DataFreshness.FRESH)
             self.assertEqual(api.initialize_calls[0][1]["path"], str(executable))
