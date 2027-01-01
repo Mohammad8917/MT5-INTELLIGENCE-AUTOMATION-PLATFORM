@@ -252,8 +252,7 @@ with LaunchLock(Path(sys.argv[1])):
             worker = subprocess.Popen(
                 [sys.executable, "-c", code, str(path), str(ready), str(release)],
                 stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE,
-                text=True,
+                stderr=subprocess.DEVNULL,
             )
             try:
                 deadline = time.monotonic() + 10
