@@ -184,10 +184,8 @@ jobs:
           archive="gitleaks_${version}_linux_x64.tar.gz"
           base="https://github.com/gitleaks/gitleaks/releases/download/v${version}"
           curl --fail --silent --show-error --location "${base}/${archive}" --output "${archive}"
-          curl --fail --silent --show-error --location "${base}/gitleaks_${version}_checksums.txt" --output checksums.txt
-          checksum_line="$(grep -E "^[[:xdigit:]]{64}[[:space:]]+\\*?${archive}$" checksums.txt)"
-          test -n "${checksum_line}"
-          printf '%s\n' "${checksum_line}" | sha256sum --check --status
+          expected_sha256="551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+          printf '%s  %s\n' "${expected_sha256}" "${archive}" | sha256sum --check --status
           mkdir -p .tools/gitleaks
           tar -xzf "${archive}" -C .tools/gitleaks gitleaks
           .tools/gitleaks/gitleaks version
