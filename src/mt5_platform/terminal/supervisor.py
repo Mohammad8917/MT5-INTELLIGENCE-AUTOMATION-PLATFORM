@@ -73,7 +73,9 @@ class ConnectionSupervisor:
                 raise AccountIdentityMismatch("mt5.connection.account_unavailable")
             if not snapshot.account_matches:
                 self.adapter.shutdown()
-                raise AccountIdentityMismatch("mt5.connection.account_identity_mismatch")
+                raise AccountIdentityMismatch(
+                    "mt5.connection.account_identity_mismatch"
+                )
             return snapshot
 
         try:
