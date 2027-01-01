@@ -9,15 +9,43 @@ from collections.abc import Callable
 from ctypes import wintypes
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol, cast
 
 from . import processes, window_identity
 from .contracts import WindowState
 
 
 class WindowControlError(RuntimeError):
+    """A failed or unverifiable Win32 window operation."""
+
     def __init__(self, key: str) -> None:
         super().__init__(key)
         self.key = key
+
+
+class _Win32Function(Protocol):
+    argtypes: list[object]
+    restype: object
+
+    def __call__(self, *args: object) -> int: ...
+
+
+class _User32Api(Protocol):
+    IsWindow: _Win32Function
+    IsWindowVisible: _Win32Function
+    IsIconic: _Win32Function
+    IsZoomed: _Win32Function
+    GetWindowThreadProcessId: _Win32Function
+    ShowWindowAsync: _Win32Function
+    SetForegroundWindow: _Win32Function
+    GetForegroundWindow: _Win32Function
+    SendMessageTimeoutW: _Win32Function
+
+
+class _Kernel32Api(Protocol):
+    OpenProcess: _Win32Function
+    WaitForSingleObject: _Win32Function
+    CloseHandle: _Win32Function
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,11 +56,19 @@ class WindowObservation:
     maximized: bool
     foreground: bool = False
 
+    @property
+    def responsive(self) -> bool:
+        return self.state not in {
+            WindowState.NOT_RESPONDING,
+            WindowState.PROCESS_EXITED,
+            WindowState.UNKNOWN,
+        }
 
-def _user32() -> object:
+
+def _user32() -> _User32Api:
     if os.name != "nt":
         raise WindowControlError("mt5.window.unsupported")
-    api = ctypes.WinDLL("user32", use_last_error=True)
+    api = cast(_User32Api, ctypes.WinDLL("user32", use_last_error=True))
     api.IsWindow.argtypes = [wintypes.HWND]
     api.IsWindow.restype = wintypes.BOOL
     api.IsWindowVisible.argtypes = [wintypes.HWND]
@@ -41,16 +77,39 @@ def _user32() -> object:
     api.IsIconic.restype = wintypes.BOOL
     api.IsZoomed.argtypes = [wintypes.HWND]
     api.IsZoomed.restype = wintypes.BOOL
+    api.GetWindowThreadProcessId.argtypes = [
+        wintypes.HWND,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    api.GetWindowThreadProcessId.restype = wintypes.DWORD
     api.ShowWindowAsync.argtypes = [wintypes.HWND, ctypes.c_int]
     api.ShowWindowAsync.restype = wintypes.BOOL
     api.SetForegroundWindow.argtypes = [wintypes.HWND]
     api.SetForegroundWindow.restype = wintypes.BOOL
     api.GetForegroundWindow.restype = wintypes.HWND
     api.SendMessageTimeoutW.argtypes = [
-        wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM,
-        wintypes.UINT, wintypes.UINT, ctypes.POINTER(ctypes.c_size_t),
+        wintypes.HWND,
+        wintypes.UINT,
+        wintypes.WPARAM,
+        wintypes.LPARAM,
+        wintypes.UINT,
+        wintypes.UINT,
+        ctypes.POINTER(ctypes.c_size_t),
     ]
     api.SendMessageTimeoutW.restype = wintypes.LPARAM
+    return api
+
+
+def _kernel32() -> _Kernel32Api:
+    if os.name != "nt":
+        raise WindowControlError("mt5.window.unsupported")
+    api = cast(_Kernel32Api, ctypes.WinDLL("kernel32", use_last_error=True))
+    api.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    api.OpenProcess.restype = wintypes.HANDLE
+    api.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    api.WaitForSingleObject.restype = wintypes.DWORD
+    api.CloseHandle.argtypes = [wintypes.HANDLE]
+    api.CloseHandle.restype = wintypes.BOOL
     return api
 
 
@@ -69,7 +128,12 @@ def _main_windows(
     return [(hwnd, pid) for hwnd, pid, _visible, owned in rows if not owned]
 
 
-def inspect_window(hwnd: int, pid: int, *, timeout_ms: int = 1500) -> WindowObservation:
+def inspect_window(
+    hwnd: int, pid: int, *, timeout_ms: int = 1500
+) -> WindowObservation:
+    """Inspect a specific HWND, verifying owner PID and bounded responsiveness."""
+    if hwnd <= 0 or pid <= 0:
+        raise ValueError("hwnd and pid must be positive")
     if timeout_ms <= 0:
         raise ValueError("timeout_ms must be positive")
     api = _user32()
@@ -77,15 +141,27 @@ def inspect_window(hwnd: int, pid: int, *, timeout_ms: int = 1500) -> WindowObse
         alive = _process_alive(pid)
         state = WindowState.PROCESS_EXITED if alive is False else WindowState.UNKNOWN
         return WindowObservation(hwnd, pid, state, False, False)
+
+    actual_pid = wintypes.DWORD()
+    thread_id = api.GetWindowThreadProcessId(hwnd, ctypes.byref(actual_pid))
+    if thread_id == 0 or actual_pid.value != pid:
+        return WindowObservation(hwnd, pid, WindowState.UNKNOWN, False, False)
+
     result = ctypes.c_size_t()
-    # A bounded WM_NULL round-trip avoids classifying a slow but healthy window
-    # as hung based only on elapsed time in the caller.
+    # WM_NULL with SMTO_ABORTIFHUNG distinguishes a timed-out window from
+    # unrelated Win32 failures. A non-timeout failure is UNKNOWN, not a hang.
     ctypes.set_last_error(0)
     responded = api.SendMessageTimeoutW(
         hwnd, 0, 0, 0, 0x0002, timeout_ms, ctypes.byref(result)
     )
     if not responded:
-        return WindowObservation(hwnd, pid, WindowState.NOT_RESPONDING, False)
+        state = (
+            WindowState.NOT_RESPONDING
+            if ctypes.get_last_error() == 1460
+            else WindowState.UNKNOWN
+        )
+        return WindowObservation(hwnd, pid, state, False, False)
+
     if not api.IsWindowVisible(hwnd):
         state = WindowState.HIDDEN
     elif api.IsIconic(hwnd):
@@ -93,7 +169,11 @@ def inspect_window(hwnd: int, pid: int, *, timeout_ms: int = 1500) -> WindowObse
     else:
         state = WindowState.VISIBLE
     return WindowObservation(
-        hwnd, pid, state, bool(api.IsZoomed(hwnd)), api.GetForegroundWindow() == hwnd
+        hwnd,
+        pid,
+        state,
+        bool(api.IsZoomed(hwnd)),
+        api.GetForegroundWindow() == hwnd,
     )
 
 
@@ -111,7 +191,7 @@ def activate_and_maximize(
     sleep: Callable[[float], None] = time.sleep,
     login: int | None = None,
     server: str = "",
-    attachment: object | None = None,
+    attachment: window_identity.Attachment | None = None,
 ) -> WindowObservation:
     if timeout_seconds <= 0:
         raise ValueError("timeout_seconds must be positive")
@@ -127,12 +207,13 @@ def activate_and_maximize(
         raise WindowControlError("mt5.window.not_responding")
     if current.state == WindowState.PROCESS_EXITED:
         raise WindowControlError("mt5.window.process_exited")
+    if current.state == WindowState.UNKNOWN:
+        raise WindowControlError("mt5.window.identity_unverified")
 
-    # SW_RESTORE unminimizes; SW_MAXIMIZE requests maximized placement.
-    # ShowWindowAsync returns the previous visibility state, not success.
-    # Verify the resulting state below instead of interpreting False as failure.
-    api.ShowWindowAsync(hwnd, 9)
-    api.ShowWindowAsync(hwnd, 3)
+    # ShowWindowAsync returns previous visibility, not operation success.
+    # Verify the resulting state instead of interpreting False as failure.
+    api.ShowWindowAsync(hwnd, 9)  # SW_RESTORE
+    api.ShowWindowAsync(hwnd, 3)  # SW_MAXIMIZE
     api.SetForegroundWindow(hwnd)
 
     deadline = monotonic() + timeout_seconds
@@ -140,6 +221,8 @@ def activate_and_maximize(
         observed = inspect_window(hwnd, pid)
         if observed.state == WindowState.NOT_RESPONDING:
             raise WindowControlError("mt5.window.not_responding")
+        if observed.state == WindowState.UNKNOWN:
+            raise WindowControlError("mt5.window.identity_unverified")
         if (
             observed.maximized
             and observed.state == WindowState.VISIBLE
@@ -159,6 +242,7 @@ class TerminalObservation:
     process_pids: tuple[int, ...]
     windows: tuple[WindowObservation, ...]
     process_running: bool | None
+    process_identity_verified: bool | None = None
 
     @property
     def crashed_or_exited(self) -> bool:
@@ -167,12 +251,7 @@ class TerminalObservation:
 
 def _process_alive(pid: int) -> bool | None:
     """Return None when Windows denies inspection; never call that a crash."""
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-    kernel32.OpenProcess.restype = wintypes.HANDLE
-    kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
-    kernel32.WaitForSingleObject.restype = wintypes.DWORD
-    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32 = _kernel32()
     handle = kernel32.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
     if not handle:
         return None
@@ -187,37 +266,77 @@ def _process_alive(pid: int) -> bool | None:
         kernel32.CloseHandle(handle)
 
 
+def _known_process_status(
+    known_process_stamps: tuple[tuple[int, int], ...],
+) -> tuple[bool | None, bool | None]:
+    statuses: list[bool | None] = []
+    verified = False
+    for pid, expected_stamp in known_process_stamps:
+        actual_stamp = processes.process_stamp(pid)
+        if actual_stamp is not None:
+            matches = actual_stamp == expected_stamp
+            statuses.append(matches)
+            verified = verified or matches
+        else:
+            statuses.append(_process_alive(pid))
+    if any(status is True for status in statuses):
+        return True, True if verified else None
+    if statuses and all(status is False for status in statuses):
+        return False, False
+    return None, None
+
+
 def inspect_terminal_status(
-    path: Path, *, known_pids: tuple[int, ...] = ()
+    path: Path,
+    *,
+    known_pids: tuple[int, ...] = (),
+    known_process_stamps: tuple[tuple[int, int], ...] = (),
 ) -> TerminalObservation:
     executable = Path(path).expanduser().resolve()
     if os.name != "nt":
         raise WindowControlError("mt5.window.unsupported")
     target = processes.normalize(executable)
-    pids = tuple(sorted(
-        pid for pid, image in processes.running_executables().items()
-        if processes.normalize(image) == target
-    ))
-    if pids:
-        process_running: bool | None = True
-    elif known_pids:
-        statuses = tuple(_process_alive(pid) for pid in known_pids)
-        process_running = (
-            False if statuses and all(status is False for status in statuses)
-            else True if any(status is True for status in statuses)
-            else None
+    pids = tuple(
+        sorted(
+            pid
+            for pid, image in processes.running_executables().items()
+            if processes.normalize(image) == target
         )
+    )
+    if known_process_stamps:
+        process_running, identity_verified = _known_process_status(
+            known_process_stamps
+        )
+    elif known_pids:
+        if any(pid in pids for pid in known_pids):
+            process_running, identity_verified = True, None
+        else:
+            statuses = tuple(_process_alive(pid) for pid in known_pids)
+            process_running = (
+                False
+                if statuses and all(status is False for status in statuses)
+                else None
+            )
+            identity_verified = False if process_running is False else None
+    elif pids:
+        process_running, identity_verified = True, None
     else:
         # Absence from a queryable process list is not proof of a crash.
-        process_running = None
+        process_running, identity_verified = None, None
 
     try:
         windows = tuple(
             inspect_window(hwnd, pid) for hwnd, pid in _main_windows(executable)
         )
     except WindowControlError as error:
-        if str(error) == "mt5.window.not_found":
+        if error.key == "mt5.window.not_found":
             windows = ()
         else:
             raise
-    return TerminalObservation(executable, pids, windows, process_running)
+    return TerminalObservation(
+        executable,
+        pids,
+        windows,
+        process_running,
+        identity_verified,
+    )
