@@ -81,11 +81,10 @@ def _not_found(path: str | Path, login: int | None, server: str, mains: Sequence
             return
         _missing[_key(path)] = state
     logger.warning(
-        "mt5.window.not_found path=%r login=%s server=%r candidates=%r",
-        str(path),
-        login,
-        server,
-        candidates,
+        "mt5.window.not_found login_present=%s server_present=%s candidate_count=%d",
+        login is not None,
+        bool(server),
+        len(mains),
     )
 
 
