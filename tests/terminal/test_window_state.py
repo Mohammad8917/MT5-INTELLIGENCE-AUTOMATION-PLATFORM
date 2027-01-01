@@ -125,13 +125,14 @@ class WindowStateTests(unittest.TestCase):
             inspect_window(100, 123, timeout_ms=0)
 
     def test_inspect_terminal_rejects_non_windows_platform(self) -> None:
+        executable = Path.cwd() / "MT5" / "terminal64.exe"
         with (
             patch("mt5_platform.terminal.window_state.os.name", "posix"),
             self.assertRaises(WindowControlError) as caught,
         ):
             from mt5_platform.terminal.window_state import inspect_terminal
 
-            inspect_terminal(Path.cwd() / "MT5" / "terminal64.exe")
+            inspect_terminal(executable)
         self.assertEqual(caught.exception.key, "mt5.window.unsupported")
 
     def test_activate_and_maximize_requires_one_exact_main_window(self) -> None:
