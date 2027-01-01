@@ -292,9 +292,9 @@ class LifecycleTests(unittest.TestCase):
             terminal_version=TerminalVersion(500, 0, 4600),
             expected_login=123,
             expected_server="Demo",
-            tick_time_utc=None,
+            tick_time_utc=datetime.now(UTC),
             last_error=None,
-            data_freshness=DataFreshness.UNKNOWN,
+            data_freshness=DataFreshness.FRESH,
         )
         disconnected = ConnectionSnapshot(
             **base, terminal_connected=False, account=None, account_matches=False
@@ -512,12 +512,12 @@ class LifecycleTests(unittest.TestCase):
                 tick_time_utc=None,
                 last_error=None,
             )
-            launch = SimpleNamespace(pid=456, reused_existing=False)
+            launch = SimpleNamespace(pid=456, reused_existing=False, process_stamp=123)
             launcher = Mock()
             launcher.launch.return_value = launch
             supervisor = Mock()
             supervisor.connect.return_value = snapshot
-            window = WindowObservation(10, 20, WindowState.VISIBLE, True, True)
+            window = WindowObservation(10, 456, WindowState.VISIBLE, True, True)
             controller = Mock()
             controller.activate_and_maximize.return_value = window
             runtime = TerminalRuntime(
@@ -525,6 +525,7 @@ class LifecycleTests(unittest.TestCase):
                 launcher,
                 supervisor,
                 window_factory=lambda _path: controller,
+                process_stamper=lambda _pid: 123,
             )
             result = runtime.start()
             self.assertEqual(result.launch, launch)
@@ -553,6 +554,9 @@ class LifecycleTests(unittest.TestCase):
                 last_error=None,
             )
             launcher = Mock()
+            launcher.launch.return_value = SimpleNamespace(
+                pid=456, reused_existing=False, process_stamp=123
+            )
             supervisor = Mock()
             supervisor.connect.return_value = snapshot
             controller = Mock()
@@ -562,6 +566,7 @@ class LifecycleTests(unittest.TestCase):
                 launcher,
                 supervisor,
                 window_factory=lambda _path: controller,
+                process_stamper=lambda _pid: 123,
             )
             with self.assertRaises(RuntimeError):
                 runtime.start()
@@ -693,8 +698,8 @@ class LifecycleTests(unittest.TestCase):
                 tick_time_utc=None,
                 last_error=None,
             )
-            first_launch = SimpleNamespace(pid=456, reused_existing=False)
-            second_launch = SimpleNamespace(pid=789, reused_existing=False)
+            first_launch = SimpleNamespace(pid=456, reused_existing=False, process_stamp=123)
+            second_launch = SimpleNamespace(pid=789, reused_existing=False, process_stamp=123)
             launcher = Mock()
             launcher.launch.side_effect = [first_launch, second_launch]
             supervisor = Mock()
@@ -714,6 +719,7 @@ class LifecycleTests(unittest.TestCase):
                 launcher,
                 supervisor,
                 window_factory=lambda _path: next(controllers),
+                process_stamper=lambda _pid: 123,
             )
             runtime.start()
             recovered = runtime.recover()
@@ -730,7 +736,10 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(
                 Path(inspect.call_args.args[0]).resolve(), executable.resolve()
             )
-            self.assertEqual(inspect.call_args.kwargs, {"known_pids": (789,)})
+            self.assertEqual(
+                inspect.call_args.kwargs,
+                {"known_pids": (789,), "known_process_stamps": ((789, 123),)},
+            )
             runtime.close()
             second_controller.stop.assert_called_once()
 
