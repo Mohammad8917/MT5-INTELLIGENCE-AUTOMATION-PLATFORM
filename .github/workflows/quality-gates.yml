@@ -159,6 +159,15 @@ jobs:
         run: |
           uv sync --frozen --no-default-groups --group type
           uv run --no-sync mypy src
+      - name: Install complete developer toolchain
+        if: matrix.python-version == '3.13'
+        run: uv sync --frozen --no-default-groups --group test --group quality --group type --group dev
+      - name: Run pre-commit hooks
+        if: matrix.python-version == '3.13'
+        run: uv run --no-sync pre-commit run --all-files
+      - name: Verify hooks made no source changes
+        if: matrix.python-version == '3.13'
+        run: git diff --exit-code
       - name: Build wheel
         if: matrix.python-version == '3.13'
         run: uv build
@@ -175,7 +184,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Download resolved lockfile
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
           name: resolved-uv-lock
           path: .
