@@ -74,8 +74,9 @@ Implementation branch: `feature/mt5-terminal-lifecycle-connection-20270101`.
 - `state_machine.py`: explicit connection-state transitions with bounded transition history.
 - `recovery.py`: bounded exponential-backoff retry primitive; retry eligibility is supplied by an explicit policy.
 - `supervisor.py`: composes connection observation, exact account/server verification, state transitions and bounded recovery; account identity mismatch is non-retryable.
-- `runtime.py`: composes launch, account verification and exact-window activation into one read-only startup sequence.
-- `tests/terminal/test_lifecycle.py`: 27 unit-test cases added for launch decisions, API snapshots, identity checks, state transitions, recovery and runtime orchestration.
+- `runtime.py`: composes launch, account verification and exact-window activation; tracks the launched PID, reports process status and can relaunch/reconnect during recovery.
+- `monitor.py`: periodic account/server identity monitoring, state-change callbacks and bounded reconnect; accepts a process-aware recovery callback from `TerminalRuntime`.
+- `tests/terminal/test_lifecycle.py`: 33 unit-test cases added for launch decisions, API snapshots, identity checks, state transitions, monitoring, recovery and runtime orchestration.
 
 ### Source and licensing decisions
 
@@ -96,19 +97,31 @@ Implementation branch: `feature/mt5-terminal-lifecycle-connection-20270101`.
 | 5 | Select the correct instance | Existing PID/account/server/path window matching; ambiguity is refused | Partial; end-to-end selection unverified |
 | 6 | Auto-launch closed terminal | Exact-path launcher with existing-process check and startup timeout | Code added; unverified |
 | 7 | Restore, activate and maximize | Account-aware window selection, restore, maximize and foreground verification | Code added; unverified on Windows |
-| 8 | Minimized/hidden/not responding/crash detection | Window state and bounded responsiveness checks; crash conclusion requires a previously known PID and positive process-exit evidence | Partial; no live failure/recovery test |
+| 8 | Minimized/hidden/not responding/crash detection | Window-state inspection, bounded responsiveness probe and known-PID process-exit check; runtime retains the launched PID | Code added; Windows failure-path proof pending |
 | 9 | Prevent duplicate launch | Cross-process lock plus exact-path process check and ambiguity refusal | Code added; concurrency test/runtime proof pending |
 | 10 | Identify broker and server | Official terminal/account API snapshot | Code added; requires compatible MetaTrader5 binary and live terminal |
 | 11 | Read account information | Read-only account identity and non-secret account metadata | Code added; live account proof pending |
-| 12 | Detect account/environment changes | Expected login/server comparison on each snapshot; state machine reports mismatch | Partial; continuous polling/event delivery is not yet integrated |
-| 13 | Connection state machine | Explicit disconnected/ready/verified/degraded/recovering/failed states | Code and tests added; tests not executed |
-| 14 | Connection recovery | Bounded retry/backoff with explicit retry classification | Partial; not yet integrated with process-crash relaunch and long-running monitor |
+| 12 | Detect account/environment changes | Non-disruptive periodic snapshot monitor compares exact expected login/server and emits state changes | Code and tests added; live account-switch proof pending |
+| 13 | Connection state machine | Explicit disconnected/ready/verified/degraded/recovering/failed states | Code and tests added; matrix execution reported below |
+| 14 | Connection recovery | Monitor reconnects broker disconnects with bounded retry; runtime can relaunch a missing terminal and reconnect | Code and tests added; live crash/reconnect proof pending |
 | 15 | Exact successful-connection criteria | Terminal connected + account present + exact expected login/server match; tick freshness remains a separate dimension | Code added; live broker proof pending |
 
 ### Validation status — do not interpret as acceptance
 
-- 27 unit-test methods were added, but they have **not been executed** in this environment.
-- The Windows API paths, actual process launch, mutex/lock concurrency, MT5 terminal attachment, broker authentication, account identity and reconnect behavior have **not been tested live**.
-- The workflow was extended to include this implementation branch. The latest checked push-commit workflow lookup returned no workflow runs; CI is therefore **not green and not verified**.
-- The official MetaTrader5 package's missing CPython 3.15/3.16 wheels mean the four-version requirement is not satisfied for the broker adapter.
+- 33 new unit-test methods were added (45 total tests including the existing window-identity suite).
+- GitHub Actions run `53166042074` on the current code commit: Windows/Python 3.13, 3.14 and 3.15 compile and unit-test steps passed. Python 3.16 was still in interpreter setup when this status was recorded; its result remains pending.
+- These CI tests use a fake MetaTrader5 API for connection-contract tests. They do not prove the official MetaTrader5 binary works on Python 3.15/3.16, and they do not constitute live broker validation.
+- Actual MT5 process launch, cross-process concurrency under competing application processes, real window responsiveness, broker authentication, account-switch detection on a live account and live reconnect remain unverified.
+- No lint, static type check, mutation test or 100% line/branch coverage run has been performed in this stage.
 - Accordingly, this stage is **implementation in progress**, not accepted completion. No item above is marked fully verified.
+
+
+## Additional bridge candidate evaluated (not adopted)
+
+- Repository: https://github.com/0xbarss/mt5-bridge
+- Inspected upstream commit: `7d5b320614137ab6b59c5164e51b45d4493f4e0b` (v0.10.0 release preparation, 2026-12-29).
+- License: MIT; inspected LICENSE blob `a3d98d374ef8f5074f8aa3bb3fac00327a3a629d`.
+- Main EA blob inspected: `mql5/Experts/mt5_bridge.mq5`, blob `95feb58f3487f1e4635e8e98f2ecbeeb6affd5a3`.
+- Relevance: local named-pipe EA architecture, account/terminal data modules and Python/Rust client; the Python extension uses PyO3.
+- Rejection reason: the EA and protocol include order submission/modification/closing and kill-switch/trading handlers; its setup requires enabling Algo Trading and DLL imports. Transplanting the EA wholesale would violate this subsystem's read-only connection boundary and increase operational permissions. The Python binding's published classifiers list CPython 3.11–3.14; no 3.15/3.16 compatibility was verified.
+- Decision: **not copied**. It remains a candidate source only for a separately reviewed, strictly read-only EA/protocol fork. No source from this repository has been added to the target branch.
