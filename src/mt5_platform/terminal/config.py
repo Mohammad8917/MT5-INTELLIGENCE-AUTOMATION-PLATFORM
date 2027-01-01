@@ -23,26 +23,34 @@ class TerminalConfig:
     auto_recover: bool = True
 
     def __post_init__(self) -> None:
+        if not isinstance(self.executable, Path):
+            raise TypeError("executable must be a pathlib.Path")
         if self.executable.name.casefold() != "terminal64.exe":
             raise ValueError("executable must point to terminal64.exe")
-        if self.expected_login <= 0:
-            raise ValueError("expected_login must be positive")
-        if not self.expected_server.strip():
+        if isinstance(self.expected_login, bool) or self.expected_login <= 0:
+            raise ValueError("expected_login must be a positive integer")
+        if not isinstance(self.expected_server, str) or not self.expected_server.strip():
             raise ValueError("expected_server is required")
-        if not self.expected_broker.strip():
+        if not isinstance(self.expected_broker, str) or not self.expected_broker.strip():
             raise ValueError("expected_broker is required")
-        if not self.freshness_symbol.strip():
+        if not isinstance(self.freshness_symbol, str) or not self.freshness_symbol.strip():
             raise ValueError("freshness_symbol is required")
         if (
-            not isfinite(self.max_tick_age_seconds)
+            isinstance(self.max_tick_age_seconds, bool)
+            or not isinstance(self.max_tick_age_seconds, (int, float))
+            or not isfinite(self.max_tick_age_seconds)
             or self.max_tick_age_seconds <= 0
         ):
             raise ValueError("max_tick_age_seconds must be finite and positive")
         if (
-            not isfinite(self.monitor_interval_seconds)
+            isinstance(self.monitor_interval_seconds, bool)
+            or not isinstance(self.monitor_interval_seconds, (int, float))
+            or not isfinite(self.monitor_interval_seconds)
             or self.monitor_interval_seconds <= 0
         ):
             raise ValueError("monitor_interval_seconds must be finite and positive")
+        if not isinstance(self.portable, bool) or not isinstance(self.auto_recover, bool):
+            raise ValueError("portable and auto_recover must be booleans")
 
     @classmethod
     def from_toml(
