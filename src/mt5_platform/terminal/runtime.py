@@ -5,8 +5,9 @@ from __future__ import annotations
 import logging
 import threading
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Protocol
 
 from . import processes
 from .contracts import (
@@ -48,16 +49,11 @@ class RuntimeErrorState(RuntimeError):
     """A runtime operation failed its lifecycle acceptance contract."""
 
 
+@dataclass(frozen=True, slots=True)
 class TerminalRuntimeResult:
-    def __init__(
-        self,
-        launch: LaunchResult,
-        connection: ConnectionSnapshot,
-        window: WindowObservation,
-    ) -> None:
-        self.launch = launch
-        self.connection = connection
-        self.window = window
+    launch: LaunchResult
+    connection: ConnectionSnapshot
+    window: WindowObservation
 
     @property
     def connected(self) -> bool:
@@ -187,9 +183,11 @@ class TerminalRuntime:
             self.lifecycle.transition(
                 TerminalLifecycleState.LAUNCHING, "terminal_launch_requested"
             )
-            launch = self.launcher.launch(self.executable, portable=self.portable)
-            self._launch_result = launch
             try:
+                launch = self.launcher.launch(
+                    self.executable, portable=self.portable
+                )
+                self._launch_result = launch
                 self._verify_process_identity(launch)
                 self.lifecycle.transition(
                     TerminalLifecycleState.PROCESS_STARTED,
