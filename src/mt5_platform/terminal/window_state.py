@@ -55,7 +55,7 @@ def _user32() -> object:
 
 
 def _main_windows(
-    path: Path, login: int | None = None, server: str = "", attachment: object | None = None
+    path: Path, login: int | None = None, server: str = "", attachment: window_identity.Attachment | None = None
 ) -> list[tuple[int, int]]:
     try:
         rows = window_identity.select_windows(
