@@ -140,3 +140,19 @@ Implementation branch: `feature/mt5-terminal-lifecycle-connection-20270101`.
 | [Ranteck/PyStrict-strict-python](https://github.com/Ranteck/PyStrict-strict-python) | `develop` (inspected 2027-01-01) | No license file found in inspected root tree | Strict Ruff and basedpyright configuration | Not copied or adapted because a reusable license grant was not established. |
 
 The process-management and GUI candidates were not adopted merely to increase dependency count. Reuse is accepted only where it improves the current subsystem without creating a second implementation of an already-covered responsibility.
+
+
+## Current integration and acceptance boundary
+
+The runtime now explicitly composes the terminal lifecycle:
+
+- `TerminalRuntime.from_discovery()` calls discovery and requires deterministic selection by executable path or configured installation ID. Multiple valid candidates without an explicit selection are rejected.
+- `TerminalRuntime.from_config()` builds the launcher, official MetaTrader5 adapter, connection state machine, bounded recovery supervisor and runtime from validated TOML settings.
+- `TerminalRuntime.start()` verifies the launched process creation stamp, official terminal/account identity, fresh tick, and the selected window's PID/responsiveness/visibility/maximize/foreground state before returning a successful result.
+- `TerminalRuntime` starts `ConnectionMonitor` with both `preflight=self.inspect_status` and `recovery_callback=self.recover_connection`. A confirmed process exit therefore routes through the complete runtime launch/reconnect/window-activation sequence; it is not merely a broker API reinitialization.
+- The monitor detects account identity changes and reports them as events. Identity mismatch and stale/invalid data do not trigger an automatic account switch.
+- A not-responding window is marked degraded and reported; the runtime does not forcibly kill the terminal.
+
+These are code-level integration claims. They do **not** constitute live Windows MT5/broker evidence. The official MetaTrader5 API has only been exercised through a fake API in automated tests so far. Real process-crash recovery, actual broker identity, account switching, and sustained operation remain blocked on a controlled live integration run.
+
+The rejected `0xbarss/mt5-bridge` source remains excluded: its EA/protocol surface includes order placement/modification/closure and requires additional terminal permissions that conflict with the read-only boundary of this terminal subsystem.
