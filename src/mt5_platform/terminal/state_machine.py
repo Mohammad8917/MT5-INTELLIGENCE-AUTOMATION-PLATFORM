@@ -31,18 +31,24 @@ class ConnectionStateMachine:
 
     def observe(self, snapshot: ConnectionSnapshot) -> ConnectionState:
         if not snapshot.terminal_connected:
-            target, reason = ConnectionState.DISCONNECTED, "terminal_or_broker_disconnected"
+            target = ConnectionState.DISCONNECTED
+            reason = "terminal_or_broker_disconnected"
         elif snapshot.account is None:
             target, reason = ConnectionState.TERMINAL_READY, "account_unavailable"
         elif not snapshot.account_matches:
             target, reason = ConnectionState.DEGRADED, "account_identity_mismatch"
         else:
-            target, reason = ConnectionState.ACCOUNT_VERIFIED, "account_identity_verified"
+            target = ConnectionState.ACCOUNT_VERIFIED
+            reason = "account_identity_verified"
         self._transition(target, reason, snapshot.observed_at)
         return self._state
 
     def begin_recovery(self) -> None:
-        self._transition(ConnectionState.RECOVERING, "recovery_started", datetime.now(timezone.utc))
+        self._transition(
+            ConnectionState.RECOVERING,
+            "recovery_started",
+            datetime.now(timezone.utc),
+        )
 
     def fail(self, reason: str) -> None:
         if not reason.strip():
