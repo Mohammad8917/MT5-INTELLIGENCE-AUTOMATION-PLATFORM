@@ -23,7 +23,10 @@ from mt5_platform.terminal.contracts import (
     WindowState,
 )
 from mt5_platform.terminal.launcher import TerminalLauncher, TerminalLaunchError
-from mt5_platform.terminal.monitor import ConnectionMonitor
+from mt5_platform.terminal.monitor import (
+    ConnectionMonitor,
+    TerminalWindowUnresponsiveError,
+)
 from mt5_platform.terminal.recovery import ConnectionRecovery, RecoveryFailed
 from mt5_platform.terminal.runtime import TerminalRuntime
 from mt5_platform.terminal.single_instance import LaunchLock
@@ -741,6 +744,103 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(len(api.initialize_calls), 1)
             supervisor.close()
 
+    def test_monitor_preflight_recovers_exited_process_before_api_poll(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            api = _FakeMT5()
+            machine = ConnectionStateMachine()
+            supervisor = ConnectionSupervisor(
+                OfficialMetaTrader5Adapter(api),
+                machine,
+                ConnectionRecovery(sleep=lambda _delay: None),
+                executable,
+                expected_login=123456,
+                expected_server="Broker-Demo",
+                expected_broker="Broker Ltd",
+                freshness_symbol="EURUSD",
+            )
+            initial = supervisor.connect()
+            preflight = Mock(
+                return_value=TerminalObservation(executable, (), (), False, False)
+            )
+            with patch.object(
+                supervisor,
+                "refresh",
+                side_effect=AssertionError("API polling must not precede crash recovery"),
+            ):
+                monitor = ConnectionMonitor(
+                    supervisor,
+                    preflight=preflight,
+                    recovery_callback=supervisor.recover,
+                )
+                recovered = monitor.poll_once()
+            self.assertTrue(recovered.connection_ready)
+            self.assertEqual(machine.state, ConnectionState.CONNECTED)
+            self.assertEqual(len(api.initialize_calls), 2)
+            self.assertIsNotNone(initial)
+
+    def test_monitor_preflight_marks_unresponsive_window_degraded_without_restart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            api = _FakeMT5()
+            machine = ConnectionStateMachine()
+            supervisor = ConnectionSupervisor(
+                OfficialMetaTrader5Adapter(api),
+                machine,
+                ConnectionRecovery(sleep=lambda _delay: None),
+                executable,
+                expected_login=123456,
+                expected_server="Broker-Demo",
+                expected_broker="Broker Ltd",
+                freshness_symbol="EURUSD",
+            )
+            supervisor.connect()
+            preflight = Mock(
+                return_value=TerminalObservation(
+                    executable,
+                    (456,),
+                    (WindowObservation(10, 456, WindowState.NOT_RESPONDING, False),),
+                    True,
+                    True,
+                )
+            )
+            with patch.object(
+                supervisor,
+                "refresh",
+                side_effect=AssertionError("unresponsive terminal must not be polled"),
+            ):
+                monitor = ConnectionMonitor(supervisor, preflight=preflight)
+                with self.assertRaises(TerminalWindowUnresponsiveError):
+                    monitor.poll_once()
+            self.assertEqual(machine.state, ConnectionState.DEGRADED)
+            self.assertEqual(len(api.initialize_calls), 1)
+            supervisor.close()
+
+    def test_monitor_does_not_infer_crash_when_process_inspection_is_unknown(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            api = _FakeMT5()
+            machine = ConnectionStateMachine()
+            supervisor = ConnectionSupervisor(
+                OfficialMetaTrader5Adapter(api),
+                machine,
+                ConnectionRecovery(sleep=lambda _delay: None),
+                executable,
+                expected_login=123456,
+                expected_server="Broker-Demo",
+                expected_broker="Broker Ltd",
+                freshness_symbol="EURUSD",
+            )
+            supervisor.connect()
+            monitor = ConnectionMonitor(
+                supervisor,
+                preflight=lambda: TerminalObservation(executable, (), (), None, None),
+            )
+            snapshot = monitor.poll_once()
+            self.assertTrue(snapshot.connection_ready)
+            self.assertEqual(machine.state, ConnectionState.CONNECTED)
+            supervisor.close()
+
     def test_monitor_start_stop_runs_periodic_observations(self):
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
@@ -955,6 +1055,10 @@ class LifecycleTests(unittest.TestCase):
                 self.assertEqual(
                     monitor_factory.call_args.kwargs["recovery_callback"],
                     runtime.recover_connection,
+                )
+                self.assertEqual(
+                    monitor_factory.call_args.kwargs["preflight"],
+                    runtime.inspect_status,
                 )
                 monitor.start.assert_called_once()
                 runtime.close()
