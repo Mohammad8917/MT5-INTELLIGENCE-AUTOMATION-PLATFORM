@@ -162,7 +162,7 @@ jobs:
           uv run --no-sync mypy src
       - name: Install complete developer toolchain
         if: matrix.python-version == '3.13'
-        run: uv sync --frozen --no-default-groups --group test --group quality --group type --group dev --group architecture
+        run: uv sync --frozen --no-default-groups --group test --group quality --group type --group dev --group architecture --group architecture
       - name: Verify import architecture contracts
         if: matrix.python-version == '3.13'
         run: uv run --no-sync lint-imports
