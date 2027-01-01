@@ -28,6 +28,7 @@ from typing import Any
 
 from .models import TERMINAL_EXE, TerminalInstance
 from .processes import normalize, pids_under
+from .version_info import ExecutableVersion, ExecutableVersionError, read_executable_version
 
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
 DATA_HASH = re.compile(r"^[0-9A-Fa-f]{32}$")
@@ -62,6 +63,8 @@ class Installation:
     managed: bool = False
     size: int | None = None
     stale: bool = False
+    executable_version: ExecutableVersion | None = None
+    version_error: str | None = None
 
     @property
     def key(self) -> str:
@@ -88,6 +91,10 @@ class Installation:
         """The install folder is gone (or there never was one)."""
 
         return self.install_dir is None or not self.install_dir.is_dir()
+
+    @property
+    def build_number(self) -> int | None:
+        return self.executable_version.build if self.executable_version is not None else None
 
 
 def read_uninstall_entries() -> list[dict[str, Any]]:
@@ -421,6 +428,7 @@ def discover(
     process_lister: Callable[[], dict[int, str]] | None = None,
     with_sizes: bool = False,
     search_roots: Iterable[Path] = (),
+    version_reader: Callable[[Path], ExecutableVersion] = read_executable_version,
 ) -> list[Installation]:
     found: dict[str, Installation] = {}
 
@@ -485,6 +493,16 @@ def discover(
             )
             orphan.data_folders.append(data)
             found[orphan.key] = orphan
+    for item in found.values():
+        if item.terminal_path is None:
+            continue
+        try:
+            item.executable_version = version_reader(item.terminal_path)
+        except ExecutableVersionError as error:
+            item.version_error = str(error)
+        except (OSError, RuntimeError, ValueError):
+            item.version_error = "mt5.version.read_failed"
+
     processes = None
     if process_lister is not None:
         processes = process_lister()

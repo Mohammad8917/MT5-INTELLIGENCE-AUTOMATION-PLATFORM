@@ -29,6 +29,7 @@ from mt5_platform.terminal.discovery import (
 from mt5_platform.terminal.lifecycle import TerminalLifecycleState
 from mt5_platform.terminal.models import TerminalInstance
 from mt5_platform.terminal.runtime import TerminalRuntime
+from mt5_platform.terminal.version_info import ExecutableVersion, ExecutableVersionError
 
 
 class _RegistryRoot:
@@ -497,6 +498,95 @@ class DiscoveryTests(unittest.TestCase):
             orphan = next(item for item in result if item.orphan)
             self.assertEqual(orphan.sources, {"data"})
             self.assertEqual(orphan.data_folders[0].origin, "C:/Missing/terminal64.exe")
+
+
+class ExecutableVersionDiscoveryTests(unittest.TestCase):
+    def test_discovery_records_executable_version_and_build_number(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            executable = root / "Broker" / "terminal64.exe"
+            executable.parent.mkdir()
+            executable.write_bytes(b"test executable")
+            instance = TerminalInstance("demo", "Demo", str(executable))
+            version = ExecutableVersion((5, 0, 6231, 0), (5, 0, 6231, 0), 6231)
+            installations = discover(
+                [instance],
+                root / "AppData",
+                registry_reader=lambda: [],
+                environ={
+                    "ProgramFiles": str(root / "Program Files"),
+                    "ProgramFiles(x86)": str(root / "Program Files (x86)"),
+                    "APPDATA": str(root / "Roaming"),
+                },
+                process_lister=lambda: {},
+                version_reader=lambda _path: version,
+            )
+            self.assertEqual(len(installations), 1)
+            self.assertEqual(installations[0].executable_version, version)
+            self.assertEqual(installations[0].build_number, 6231)
+            self.assertIsNone(installations[0].version_error)
+
+    def test_discovery_keeps_installation_when_executable_version_is_unavailable(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            executable = root / "Broker" / "terminal64.exe"
+            executable.parent.mkdir()
+            executable.write_bytes(b"test executable")
+            instance = TerminalInstance("demo", "Demo", str(executable))
+
+            def unavailable(_path: Path) -> ExecutableVersion:
+                raise ExecutableVersionError("mt5.version.resource_unavailable")
+
+            installations = discover(
+                [instance],
+                root / "AppData",
+                registry_reader=lambda: [],
+                environ={
+                    "ProgramFiles": str(root / "Program Files"),
+                    "ProgramFiles(x86)": str(root / "Program Files (x86)"),
+                    "APPDATA": str(root / "Roaming"),
+                },
+                process_lister=lambda: {},
+                version_reader=unavailable,
+            )
+            self.assertEqual(len(installations), 1)
+            self.assertIsNone(installations[0].executable_version)
+            self.assertIsNone(installations[0].build_number)
+            self.assertEqual(
+                installations[0].version_error,
+                "mt5.version.resource_unavailable",
+            )
+
+    def test_runtime_factory_carries_selected_installation_build(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            executable = root / "Broker" / "terminal64.exe"
+            executable.parent.mkdir()
+            executable.write_bytes(b"test executable")
+            version = ExecutableVersion((5, 0, 6231, 0), (5, 0, 6231, 0), 6231)
+            installation = Installation(
+                name="Broker",
+                install_dir=executable.parent,
+                terminal_path=executable,
+                configured_ids=["demo"],
+                executable_version=version,
+            )
+            supervisor = Mock(
+                terminal_path=executable.resolve(),
+                expected_login=None,
+                expected_server="",
+            )
+            with patch("mt5_platform.terminal.runtime.discover", return_value=[installation]):
+                runtime = TerminalRuntime.from_discovery(
+                    [TerminalInstance("demo", "Demo", str(executable))],
+                    root,
+                    Mock(),
+                    supervisor,
+                    selected_id="demo",
+                    monitor_enabled=False,
+                )
+            self.assertEqual(runtime.expected_build, 6231)
+            runtime.close()
 
 
 if __name__ == "__main__":

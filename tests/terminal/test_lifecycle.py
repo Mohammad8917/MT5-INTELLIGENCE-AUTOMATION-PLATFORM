@@ -1059,6 +1059,59 @@ class LifecycleTests(unittest.TestCase):
                 runtime.close()
                 monitor.stop.assert_called_once()
 
+    def test_runtime_rejects_executable_build_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            snapshot = ConnectionSnapshot(
+                observed_at=datetime.now(UTC),
+                terminal_path=executable,
+                terminal_version=TerminalVersion(500, 0, 4600),
+                terminal_connected=True,
+                account=AccountIdentity(123456, "Broker-Demo", company="Broker Ltd"),
+                expected_login=123456,
+                expected_server="Broker-Demo",
+                expected_broker="Broker Ltd",
+                account_matches=True,
+                data_freshness=DataFreshness.FRESH,
+                tick_time_utc=datetime.now(UTC),
+                last_error=None,
+                observed_terminal_path=executable.parent,
+                terminal_path_matches=True,
+                terminal_build_matches=True,
+                terminal_broker_matches=True,
+                terminal_responsive=True,
+            )
+            launcher = Mock()
+            launcher.launch.return_value = SimpleNamespace(
+                executable=executable, pid=456, reused_existing=False, process_stamp=123
+            )
+            supervisor = Mock()
+            supervisor.connect.return_value = snapshot
+            runtime = TerminalRuntime(
+                executable,
+                launcher,
+                supervisor,
+                expected_build=4601,
+                process_stamper=lambda _pid: 123,
+                monitor_enabled=False,
+            )
+            with self.assertRaisesRegex(RuntimeError, "executable_build_mismatch"):
+                runtime.start()
+            supervisor.close.assert_called_once()
+
+    def test_runtime_rejects_invalid_expected_build(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            for expected_build in (True, 0, 1.5):
+                with self.subTest(expected_build=expected_build), self.assertRaises(ValueError):
+                    TerminalRuntime(
+                        executable,
+                        Mock(),
+                        Mock(),
+                        expected_build=expected_build,
+                        monitor_enabled=False,
+                    )
+
     def test_runtime_rejects_connection_snapshot_from_another_terminal(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

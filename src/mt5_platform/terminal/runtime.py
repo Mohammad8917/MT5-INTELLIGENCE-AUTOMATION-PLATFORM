@@ -56,6 +56,7 @@ class TerminalRuntimeResult:
     launch: LaunchResult
     connection: ConnectionSnapshot
     window: WindowObservation
+    expected_build: int | None = None
 
     @property
     def connected(self) -> bool:
@@ -64,6 +65,13 @@ class TerminalRuntimeResult:
             and self.launch.process_stamp is not None
             and processes.normalize(self.connection.terminal_path)
             == processes.normalize(self.launch.executable)
+            and (
+                self.expected_build is None
+                or (
+                    self.connection.terminal_version is not None
+                    and self.connection.terminal_version.build == self.expected_build
+                )
+            )
             and self.window.pid == self.launch.pid
             and self.window.responsive
             and self.window.state is WindowState.VISIBLE
@@ -82,6 +90,7 @@ class TerminalRuntime:
         supervisor: ConnectionSupervisor,
         *,
         portable: bool = False,
+        expected_build: int | None = None,
         window_factory: Callable[[str], WindowController] = TerminalWindows,
         process_stamper: Callable[[int], int | None] = processes.process_stamp,
         monitor_enabled: bool = True,
@@ -100,10 +109,17 @@ class TerminalRuntime:
             or monitor_interval_seconds <= 0
         ):
             raise ValueError("monitor_interval_seconds must be finite and positive")
+        if expected_build is not None and (
+            isinstance(expected_build, bool)
+            or not isinstance(expected_build, int)
+            or expected_build <= 0
+        ):
+            raise ValueError("expected_build must be a positive integer")
         self.executable = Path(executable).expanduser().resolve()
         self.launcher = launcher
         self.supervisor = supervisor
         self.portable = portable
+        self.expected_build = expected_build
         self.window_factory = window_factory
         self.process_stamper = process_stamper
         self.monitor_enabled = monitor_enabled
@@ -251,6 +267,7 @@ class TerminalRuntime:
             launcher,
             supervisor,
             portable=portable,
+            expected_build=selected.build_number,
             window_factory=window_factory,
             process_stamper=process_stamper,
             monitor_enabled=monitor_enabled,
@@ -287,7 +304,9 @@ class TerminalRuntime:
                     TerminalLifecycleState.WINDOW_READY,
                     f"terminal_window_verified:{window.hwnd}",
                 )
-                result = TerminalRuntimeResult(launch, connection, window)
+                result = TerminalRuntimeResult(
+                    launch, connection, window, self.expected_build
+                )
                 if not result.connected:
                     raise RuntimeErrorState("mt5.runtime.connection_acceptance_failed")
                 self.lifecycle.transition(
@@ -331,7 +350,9 @@ class TerminalRuntime:
                     TerminalLifecycleState.WINDOW_READY,
                     f"recovery_window_verified:{window.hwnd}",
                 )
-                result = TerminalRuntimeResult(launch, connection, window)
+                result = TerminalRuntimeResult(
+                    launch, connection, window, self.expected_build
+                )
                 if not result.connected:
                     raise RuntimeErrorState("mt5.runtime.recovery_acceptance_failed")
                 self.lifecycle.transition(
@@ -361,6 +382,11 @@ class TerminalRuntime:
     def _verify_connection_target(self, connection: ConnectionSnapshot) -> None:
         if processes.normalize(connection.terminal_path) != processes.normalize(self.executable):
             raise RuntimeErrorState("mt5.runtime.connection_terminal_mismatch")
+        if self.expected_build is not None and (
+            connection.terminal_version is None
+            or connection.terminal_version.build != self.expected_build
+        ):
+            raise RuntimeErrorState("mt5.runtime.executable_build_mismatch")
 
     def _verify_process_identity(self, launch: LaunchResult) -> None:
         if launch.process_stamp is None or self.process_stamper(launch.pid) != launch.process_stamp:
