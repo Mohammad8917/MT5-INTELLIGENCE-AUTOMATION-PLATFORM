@@ -24,7 +24,11 @@ class ConnectionRecovery:
         sleep: Callable[[float], None] = time.sleep,
         jitter: Callable[[], float] = random.random,
     ) -> None:
-        if max_attempts < 1 or base_delay_seconds < 0 or max_delay_seconds < base_delay_seconds:
+        if (
+            max_attempts < 1
+            or base_delay_seconds < 0
+            or max_delay_seconds < base_delay_seconds
+        ):
             raise ValueError("invalid recovery limits")
         self.max_attempts = max_attempts
         self.base_delay_seconds = base_delay_seconds
