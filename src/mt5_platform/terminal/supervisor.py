@@ -31,6 +31,7 @@ class ConnectionSupervisor:
         expected_server: str,
         retryable_error: Callable[[Exception], bool] | None = None,
         freshness_symbol: str | None = None,
+        portable: bool = False,
     ) -> None:
         if expected_login <= 0 or not expected_server.strip():
             raise ValueError("expected login and server are required")
@@ -44,6 +45,7 @@ class ConnectionSupervisor:
             lambda error: isinstance(error, TransientConnectionError)
         )
         self.freshness_symbol = freshness_symbol
+        self.portable = portable
 
     def connect(self) -> ConnectionSnapshot:
         self.state_machine.begin_recovery()
@@ -61,6 +63,7 @@ class ConnectionSupervisor:
                 expected_login=self.expected_login,
                 expected_server=self.expected_server,
                 freshness_symbol=self.freshness_symbol,
+                portable=self.portable,
             )
             if not snapshot.terminal_connected:
                 self.adapter.shutdown()
@@ -75,7 +78,11 @@ class ConnectionSupervisor:
 
         try:
             snapshot = self.recovery.run(
-                attempt, is_retryable=self.retryable_error
+                attempt,
+                is_retryable=lambda error: (
+                    not isinstance(error, AccountIdentityMismatch)
+                    and self.retryable_error(error)
+                ),
             )
         except RecoveryFailed as error:
             self.adapter.shutdown()
