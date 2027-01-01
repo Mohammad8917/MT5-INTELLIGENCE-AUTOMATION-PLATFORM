@@ -452,9 +452,14 @@ class TerminalRuntime:
 
     def close(self) -> None:
         monitor = self._monitor
+        monitor_error: Exception | None = None
         if monitor is not None:
-            monitor.stop()
-            self._monitor = None
+            try:
+                monitor.stop()
+            except Exception as error:
+                monitor_error = error
+            finally:
+                self._monitor = None
         with self._lock:
             controller, self._window_controller = self._window_controller, None
             self._launch_result = None
@@ -466,3 +471,5 @@ class TerminalRuntime:
                     self.supervisor.close()
                 finally:
                     self.lifecycle.stop()
+        if monitor_error is not None:
+            raise monitor_error
