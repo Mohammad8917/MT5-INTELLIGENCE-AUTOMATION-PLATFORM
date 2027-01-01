@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import subprocess
 import time
@@ -70,7 +71,7 @@ class TerminalLauncher:
         if any(not isinstance(arg, str) or "\x00" in arg for arg in arguments):
             raise ValueError("arguments must be NUL-free strings")
 
-        lock_name = str(abs(hash(processes.normalize(target)))) + ".lock"
+        lock_name = hashlib.sha256(processes.normalize(target).encode("utf-8")).hexdigest() + ".lock"
         lock = LaunchLock(self.lock_dir / lock_name)
         try:
             with lock:
