@@ -10,7 +10,7 @@ from ctypes import wintypes
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import window_identity
+from . import processes, window_identity
 from .contracts import WindowState
 
 
@@ -63,7 +63,9 @@ def _main_windows(path: Path) -> list[tuple[int, int]]:
 def inspect_window(hwnd: int, pid: int, *, timeout_ms: int = 1500) -> WindowObservation:
     api = _user32()
     if not api.IsWindow(hwnd):
-        return WindowObservation(hwnd, pid, WindowState.PROCESS_EXITED, False)
+        alive = pid in processes.running_executables()
+        state = WindowState.UNKNOWN if alive else WindowState.PROCESS_EXITED
+        return WindowObservation(hwnd, pid, state, False)
     result = ctypes.c_size_t()
     # A bounded WM_NULL round-trip avoids classifying a slow but healthy window
     # as hung based only on elapsed time in the caller.
@@ -125,3 +127,27 @@ def activate_and_maximize(
             return observed
         sleep(0.05)
     raise WindowControlError("mt5.window.maximize_unconfirmed")
+
+
+@dataclass(frozen=True, slots=True)
+class TerminalObservation:
+    executable: Path
+    process_pids: tuple[int, ...]
+    windows: tuple[WindowObservation, ...]
+
+    @property
+    def crashed_or_exited(self) -> bool:
+        return not self.process_pids
+
+
+def inspect_terminal_status(path: Path) -> TerminalObservation:
+    executable = Path(path).expanduser().resolve()
+    if os.name != "nt":
+        raise WindowControlError("mt5.window.unsupported")
+    target = processes.normalize(executable)
+    pids = tuple(sorted(
+        pid for pid, image in processes.running_executables().items()
+        if processes.normalize(image) == target
+    ))
+    windows = tuple(inspect_window(hwnd, pid) for hwnd, pid in _main_windows(executable))
+    return TerminalObservation(executable, pids, windows)
