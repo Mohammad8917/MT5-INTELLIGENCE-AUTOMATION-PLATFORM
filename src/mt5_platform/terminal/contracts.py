@@ -53,6 +53,16 @@ class AccountIdentity:
     name: str | None = None
     currency: str | None = None
     trade_mode: int | None = None
+    leverage: int | None = None
+    balance: float | None = None
+    credit: float | None = None
+    profit: float | None = None
+    equity: float | None = None
+    margin: float | None = None
+    margin_free: float | None = None
+    margin_level: float | None = None
+    trade_allowed: bool | None = None
+    trade_expert: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
