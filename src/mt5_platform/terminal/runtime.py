@@ -227,9 +227,13 @@ class TerminalRuntime:
             selected.terminal_path
         ):
             raise InstallationSelectionError("mt5.discovery.supervisor_path_mismatch")
-        if selected_instance is not None and selected_instance.login is not None and (
-            supervisor.expected_login != selected_instance.login
-            or supervisor.expected_server.casefold() != selected_instance.server.casefold()
+        if (
+            selected_instance is not None
+            and selected_instance.login is not None
+            and (
+                supervisor.expected_login != selected_instance.login
+                or supervisor.expected_server.casefold() != selected_instance.server.casefold()
+            )
         ):
             raise InstallationSelectionError("mt5.discovery.supervisor_account_mismatch")
         if portable is None:
