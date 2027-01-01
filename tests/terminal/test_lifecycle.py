@@ -255,7 +255,7 @@ class LifecycleTests(unittest.TestCase):
             executable = self._executable(directory)
             adapter = OfficialMetaTrader5Adapter(_FakeMT5(connected=False))
             snapshot = adapter.connect(executable)
-            self.assertTrue(snapshot.broker_connected)
+            self.assertFalse(snapshot.broker_connected)
             self.assertFalse(snapshot.account_verified)
             adapter.shutdown()
 
@@ -338,7 +338,7 @@ class LifecycleTests(unittest.TestCase):
         common = dict(
             observed_at=now,
             terminal_path=Path("C:/MT5/terminal64.exe"),
-            terminal_version=None,
+            terminal_version=TerminalVersion(500, 0, 4600),
             expected_login=123,
             expected_server="Demo",
             expected_broker="Broker Ltd",
