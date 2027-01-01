@@ -370,6 +370,7 @@ jobs:
           $sampleNotKilled = @($sampleMutants | Where-Object { $_ -notmatch "^\s{4,}\S.*:\s+killed\s*$" })
           if ($sampleMutants.Count -ne 3 -or $sampleNotKilled.Count -ne 2) {
             throw "Mutation result parser self-test failed for multi-word statuses"
+          $mutantLines = @($results | Where-Object { $_ -match "^\s{4,}\S.*:\s+\S.*$" })
           }
           if ($mutantLines.Count -eq 0) {
             throw "Mutation testing produced no mutant result records"
