@@ -170,15 +170,24 @@ def _required_string(value: object, name: str) -> str:
 
 
 def _float_value(value: object, name: str) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
         raise ValueError(f"{name} must be numeric")
-    result = float(value)
+    try:
+        result = float(value)
+    except ValueError as error:
+        raise ValueError(f"{name} must be numeric") from error
     if not isfinite(result):
         raise ValueError(f"{name} must be finite")
     return result
 
 
 def _bool_value(value: object, name: str) -> bool:
-    if not isinstance(value, bool):
-        raise ValueError(f"{name} must be a TOML boolean")
-    return value
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        normalized = value.strip().casefold()
+        if normalized == "true":
+            return True
+        if normalized == "false":
+            return False
+    raise ValueError(f"{name} must be a boolean")
