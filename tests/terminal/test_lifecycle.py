@@ -993,7 +993,7 @@ with LaunchLock(Path(sys.argv[1])):
             cases = (
                 ((), TerminalWindowMissingError),
                 (
-                    (WindowObservation(10, 456, WindowState.UNKNOWN, None),),
+                    (WindowObservation(10, 456, WindowState.UNKNOWN, False),),
                     TerminalWindowStateUnknownError,
                 ),
             )

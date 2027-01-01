@@ -128,7 +128,7 @@ class ConnectionMonitor:
                 snapshot = self.recovery_callback()
                 self._emit_snapshot(snapshot)
                 return snapshot
-            if status.process_identity_verified is not True:
+            if status.process_running is not True or status.process_identity_verified is not True:
                 error = TerminalProcessIdentityUnverifiedError(
                     "mt5.monitor.process_identity_unverified"
                 )
