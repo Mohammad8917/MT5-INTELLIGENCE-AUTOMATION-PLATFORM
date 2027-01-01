@@ -100,6 +100,7 @@ class ConnectionSnapshot:
     observed_terminal_path: Path | None = None
     terminal_path_matches: bool = False
     terminal_build_matches: bool = False
+    terminal_broker_matches: bool = False
     terminal_responsive: bool = False
 
     def __post_init__(self) -> None:
@@ -128,6 +129,7 @@ class ConnectionSnapshot:
             and self.account_matches
             and self.terminal_path_matches
             and self.terminal_build_matches
+            and self.terminal_broker_matches
         )
 
     @property
