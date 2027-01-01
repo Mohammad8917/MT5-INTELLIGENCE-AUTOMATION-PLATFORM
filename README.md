@@ -115,6 +115,7 @@ uv run pytest --cov=mt5_platform --cov-branch --cov-report=term-missing --cov-fa
 uv run bandit -r src
 uv run pip-audit
 uv run pre-commit run --all-files
+uv export --frozen --no-default-groups --extra mt5 --format cyclonedx1.5 --output-file sbom-runtime.cdx.json
 uv build
 ```
 
@@ -126,7 +127,7 @@ uv run mutmut run
 uv run mutmut results
 ```
 
-A configured gate is not evidence of a successful run. Acceptance requires the corresponding CI job to pass on the exact commit under review.
+The CI pipeline also exports runtime and development CycloneDX SBOM artifacts and runs full-history Gitleaks scanning. uv's native CycloneDX export is documented as a preview feature, so its output must be validated before being treated as a release artifact. A configured gate is not evidence of a successful run. Acceptance requires the corresponding CI job to pass on the exact commit under review.
 
 ## Engineering evidence and current limitations
 
