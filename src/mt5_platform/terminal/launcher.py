@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+
 # SEC-EXC-001: argv-only Popen with shell=False; see docs/SECURITY-EXCEPTIONS.md.
 import subprocess  # nosec B404
 import time

@@ -98,7 +98,9 @@ def running_executables() -> dict[int, str]:
     return result
 
 
-def pids_under(folder: str | os.PathLike[str], processes: dict[int, str] | None = None) -> list[int]:
+def pids_under(
+    folder: str | os.PathLike[str], processes: dict[int, str] | None = None
+) -> list[int]:
     """Processes whose executable lives inside ``folder``."""
 
     root = normalize(folder).rstrip("\\/") + os.sep
