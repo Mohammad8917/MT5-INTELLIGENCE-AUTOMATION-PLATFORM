@@ -41,7 +41,7 @@ class WindowIdentityTests(unittest.TestCase):
         **kwargs: object,
     ) -> list[tuple[int, int, bool, bool]]:
         return identity.select_windows(
-            self.new, login, server, rows=self.rows, executables=self.correct_paths, **kwargs
+            self.new, login, server, rows=self.rows, executables=self.aliases, **kwargs
         )
 
     def test_account_title_never_overrides_wrong_executable_path(self) -> None:

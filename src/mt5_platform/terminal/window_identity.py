@@ -209,7 +209,7 @@ def enumerate_windows() -> list[Window]:
 def _matches_expected_account(title: str, login: int | None, server: str) -> bool:
     if login is None:
         return False
-    account = re.match(r"^\\s*(\\d+)\\s*(?:-|:)", title)
+    account = re.match(r"^\s*(\d+)\s*(?:-|:)", title)
     if account is None or int(account[1]) != login:
         return False
     return not server or bool(_account_pattern(login, server).search(title))
