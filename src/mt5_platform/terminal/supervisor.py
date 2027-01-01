@@ -51,6 +51,21 @@ class ConnectionSupervisor:
         self.state_machine.begin_recovery()
         return self._run_recovery()
 
+    def refresh(self) -> ConnectionSnapshot:
+        """Observe the active session and detect account/server changes."""
+        try:
+            snapshot = self.adapter.observe(
+                self.terminal_path,
+                expected_login=self.expected_login,
+                expected_server=self.expected_server,
+                freshness_symbol=self.freshness_symbol,
+            )
+        except MT5ConnectionError as error:
+            self.state_machine.fail(error.key)
+            raise
+        self.state_machine.observe(snapshot)
+        return snapshot
+
     def recover(self) -> ConnectionSnapshot:
         self.state_machine.begin_recovery()
         return self._run_recovery()
