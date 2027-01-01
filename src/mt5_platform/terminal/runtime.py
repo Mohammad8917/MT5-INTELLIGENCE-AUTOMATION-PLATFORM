@@ -1,15 +1,29 @@
-"""End-to-end orchestration of local MT5 launch, verification and window control."""
+"""End-to-end orchestration of local MT5 discovery, lifecycle and read-only verification."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass
+import logging
+import threading
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from . import processes
-from .contracts import ConnectionSnapshot, DataFreshness, WindowState
+from .contracts import (
+    ConnectionSnapshot,
+    ConnectionState,
+    DataFreshness,
+    WindowState,
+)
+from .discovery import (
+    InstallationSelectionError,
+    discover,
+    select_installation,
+)
 from .launcher import LaunchResult, TerminalLauncher
+from .lifecycle import TerminalLifecycleState, TerminalLifecycleStateMachine
+from .models import TerminalInstance
+from .monitor import AccountIdentityChange, ConnectionMonitor
 from .supervisor import ConnectionSupervisor
 from .window_state import (
     TerminalObservation,
@@ -17,6 +31,8 @@ from .window_state import (
     inspect_terminal_status,
 )
 from .windows import TerminalWindows
+
+logger = logging.getLogger("mt5_platform.terminal.runtime")
 
 
 class WindowController(Protocol):
@@ -28,19 +44,28 @@ class WindowController(Protocol):
     def stop(self) -> None: ...
 
 
-@dataclass(frozen=True, slots=True)
+class RuntimeErrorState(RuntimeError):
+    """A runtime operation failed its lifecycle acceptance contract."""
+
+
 class TerminalRuntimeResult:
-    launch: LaunchResult
-    connection: ConnectionSnapshot
-    window: WindowObservation
+    def __init__(
+        self,
+        launch: LaunchResult,
+        connection: ConnectionSnapshot,
+        window: WindowObservation,
+    ) -> None:
+        self.launch = launch
+        self.connection = connection
+        self.window = window
 
     @property
     def connected(self) -> bool:
         return (
-            self.connection.account_verified
-            and self.connection.data_freshness is DataFreshness.FRESH
+            self.connection.connection_ready
             and self.launch.process_stamp is not None
             and self.window.pid == self.launch.pid
+            and self.window.responsive
             and self.window.state is WindowState.VISIBLE
             and self.window.maximized
             and self.window.foreground
@@ -48,7 +73,7 @@ class TerminalRuntimeResult:
 
 
 class TerminalRuntime:
-    """Run the safe sequence: ensure process, verify account, activate exact window."""
+    """Own the selected terminal's launch, verification, monitor and shutdown."""
 
     def __init__(
         self,
@@ -59,52 +84,189 @@ class TerminalRuntime:
         portable: bool = False,
         window_factory: Callable[[str], WindowController] = TerminalWindows,
         process_stamper: Callable[[int], int | None] = processes.process_stamp,
+        monitor_enabled: bool = True,
+        monitor_interval_seconds: float = 2.0,
+        auto_recover: bool = True,
+        on_snapshot: Callable[[ConnectionSnapshot], None] | None = None,
+        on_state_change: Callable[[ConnectionState], None] | None = None,
+        on_identity_change: Callable[[AccountIdentityChange], None] | None = None,
+        on_error: Callable[[Exception], None] | None = None,
+        lifecycle: TerminalLifecycleStateMachine | None = None,
     ) -> None:
+        if monitor_interval_seconds <= 0:
+            raise ValueError("monitor_interval_seconds must be positive")
         self.executable = Path(executable).expanduser().resolve()
         self.launcher = launcher
         self.supervisor = supervisor
         self.portable = portable
         self.window_factory = window_factory
         self.process_stamper = process_stamper
+        self.monitor_enabled = monitor_enabled
+        self.monitor_interval_seconds = monitor_interval_seconds
+        self.auto_recover = auto_recover
+        self.on_snapshot = on_snapshot
+        self.on_state_change = on_state_change
+        self.on_identity_change = on_identity_change
+        self.on_error = on_error
+        self.lifecycle = lifecycle or TerminalLifecycleStateMachine(
+            TerminalLifecycleState.SELECTED
+        )
         self._window_controller: WindowController | None = None
         self._launch_result: LaunchResult | None = None
+        self._monitor: ConnectionMonitor | None = None
+        self._lock = threading.RLock()
+
+    @classmethod
+    def from_discovery(
+        cls,
+        instances: Sequence[TerminalInstance],
+        app_data_dir: Path,
+        launcher: TerminalLauncher,
+        supervisor: ConnectionSupervisor,
+        *,
+        selected_path: Path | None = None,
+        selected_id: str | None = None,
+        search_roots: Sequence[Path] = (),
+        environ: dict[str, str] | None = None,
+        process_lister: Callable[[], dict[int, str]] | None = None,
+        with_sizes: bool = False,
+        portable: bool = False,
+        window_factory: Callable[[str], WindowController] = TerminalWindows,
+        process_stamper: Callable[[int], int | None] = processes.process_stamp,
+        monitor_enabled: bool = True,
+        monitor_interval_seconds: float = 2.0,
+        auto_recover: bool = True,
+        on_snapshot: Callable[[ConnectionSnapshot], None] | None = None,
+        on_state_change: Callable[[ConnectionState], None] | None = None,
+        on_identity_change: Callable[[AccountIdentityChange], None] | None = None,
+        on_error: Callable[[Exception], None] | None = None,
+    ) -> TerminalRuntime:
+        installations = discover(
+            list(instances),
+            app_data_dir,
+            environ=environ,
+            process_lister=process_lister,
+            with_sizes=with_sizes,
+            search_roots=search_roots,
+        )
+        selected = select_installation(
+            installations,
+            selected_path=selected_path,
+            selected_id=selected_id,
+        )
+        if selected.terminal_path is None:
+            raise InstallationSelectionError("mt5.discovery.selected_path_missing")
+        lifecycle = TerminalLifecycleStateMachine(
+            TerminalLifecycleState.DISCOVERED
+        )
+        lifecycle.transition(
+            TerminalLifecycleState.SELECTED,
+            f"installation_selected:{selected.key}",
+        )
+        return cls(
+            selected.terminal_path,
+            launcher,
+            supervisor,
+            portable=portable,
+            window_factory=window_factory,
+            process_stamper=process_stamper,
+            monitor_enabled=monitor_enabled,
+            monitor_interval_seconds=monitor_interval_seconds,
+            auto_recover=auto_recover,
+            on_snapshot=on_snapshot,
+            on_state_change=on_state_change,
+            on_identity_change=on_identity_change,
+            on_error=on_error,
+            lifecycle=lifecycle,
+        )
 
     def start(self) -> TerminalRuntimeResult:
-        if self._launch_result is not None:
-            raise RuntimeError("mt5.runtime.already_started")
-        launch = self.launcher.launch(self.executable, portable=self.portable)
-        self._launch_result = launch
-        try:
-            self._verify_process_identity(launch)
-            connection = self.supervisor.connect()
-            window = self._activate_connection(connection)
-            return TerminalRuntimeResult(launch, connection, window)
-        except Exception:
-            self.close()
-            raise
+        with self._lock:
+            if self._launch_result is not None:
+                raise RuntimeErrorState("mt5.runtime.already_started")
+            self.lifecycle.transition(
+                TerminalLifecycleState.LAUNCHING, "terminal_launch_requested"
+            )
+            launch = self.launcher.launch(self.executable, portable=self.portable)
+            self._launch_result = launch
+            try:
+                self._verify_process_identity(launch)
+                self.lifecycle.transition(
+                    TerminalLifecycleState.PROCESS_STARTED,
+                    f"terminal_process_verified:{launch.pid}",
+                )
+                self.lifecycle.transition(
+                    TerminalLifecycleState.CONNECTING, "broker_connection_requested"
+                )
+                connection = self.supervisor.connect()
+                window = self._activate_connection(connection)
+                self.lifecycle.transition(
+                    TerminalLifecycleState.WINDOW_READY,
+                    f"terminal_window_verified:{window.hwnd}",
+                )
+                result = TerminalRuntimeResult(launch, connection, window)
+                if not result.connected:
+                    raise RuntimeErrorState("mt5.runtime.connection_acceptance_failed")
+                self.lifecycle.transition(
+                    TerminalLifecycleState.CONNECTED,
+                    "terminal_connection_acceptance_met",
+                )
+                self._start_monitor()
+                return result
+            except Exception:
+                self.lifecycle.fail("terminal_start_failed")
+                try:
+                    self.close()
+                except Exception:
+                    logger.exception("mt5.runtime.start_cleanup_failed")
+                raise
 
     def recover(self) -> TerminalRuntimeResult:
-        """Restart a crashed terminal if needed, then reverify and reactivate it."""
-        if self._launch_result is None:
-            raise RuntimeError("mt5.runtime.not_started")
-        launch = self.launcher.launch(self.executable, portable=self.portable)
-        self._launch_result = launch
-        try:
-            self._verify_process_identity(launch)
-            connection = self.supervisor.recover()
-            window = self._activate_connection(connection)
-            return TerminalRuntimeResult(launch, connection, window)
-        except Exception:
-            self.close()
-            raise
+        with self._lock:
+            if self._launch_result is None:
+                raise RuntimeErrorState("mt5.runtime.not_started")
+            self.lifecycle.transition(
+                TerminalLifecycleState.RECOVERING, "terminal_recovery_requested"
+            )
+            try:
+                launch = self.launcher.launch(
+                    self.executable, portable=self.portable
+                )
+                self._launch_result = launch
+                self._verify_process_identity(launch)
+                self.lifecycle.transition(
+                    TerminalLifecycleState.PROCESS_STARTED,
+                    f"recovery_process_verified:{launch.pid}",
+                )
+                self.lifecycle.transition(
+                    TerminalLifecycleState.CONNECTING,
+                    "recovery_connection_requested",
+                )
+                connection = self.supervisor.recover()
+                window = self._activate_connection(connection)
+                self.lifecycle.transition(
+                    TerminalLifecycleState.WINDOW_READY,
+                    f"recovery_window_verified:{window.hwnd}",
+                )
+                result = TerminalRuntimeResult(launch, connection, window)
+                if not result.connected:
+                    raise RuntimeErrorState("mt5.runtime.recovery_acceptance_failed")
+                self.lifecycle.transition(
+                    TerminalLifecycleState.CONNECTED,
+                    "terminal_recovery_acceptance_met",
+                )
+                return result
+            except Exception:
+                self.lifecycle.fail("terminal_recovery_failed")
+                raise
 
     def recover_connection(self) -> ConnectionSnapshot:
         return self.recover().connection
 
     def inspect_status(self) -> TerminalObservation:
-        if self._launch_result is None:
-            raise RuntimeError("mt5.runtime.not_started")
         launch = self._launch_result
+        if launch is None:
+            raise RuntimeErrorState("mt5.runtime.not_started")
         if launch.process_stamp is None:
             return inspect_terminal_status(
                 self.executable, known_pids=(launch.pid,)
@@ -120,15 +282,13 @@ class TerminalRuntime:
             launch.process_stamp is None
             or self.process_stamper(launch.pid) != launch.process_stamp
         ):
-            raise RuntimeError("mt5.runtime.process_identity_unverified")
+            raise RuntimeErrorState("mt5.runtime.process_identity_unverified")
 
-    def _activate_connection(self, connection: ConnectionSnapshot) -> WindowObservation:
-        if (
-            connection.account is None
-            or not connection.account_verified
-            or connection.data_freshness is not DataFreshness.FRESH
-        ):
-            raise RuntimeError("mt5.runtime.connection_not_verified")
+    def _activate_connection(
+        self, connection: ConnectionSnapshot
+    ) -> WindowObservation:
+        if connection.account is None or not connection.connection_ready:
+            raise RuntimeErrorState("mt5.runtime.connection_not_verified")
         previous, self._window_controller = self._window_controller, None
         if previous is not None:
             previous.stop()
@@ -139,22 +299,67 @@ class TerminalRuntime:
             window = controller.activate_and_maximize()
             launch = self._launch_result
             if launch is None or window.pid != launch.pid:
-                raise RuntimeError("mt5.runtime.window_process_mismatch")
+                raise RuntimeErrorState("mt5.runtime.window_process_mismatch")
             if (
-                window.state is not WindowState.VISIBLE
+                not window.responsive
+                or window.state is not WindowState.VISIBLE
                 or not window.maximized
                 or not window.foreground
             ):
-                raise RuntimeError("mt5.runtime.window_not_ready")
+                raise RuntimeErrorState("mt5.runtime.window_not_ready")
         except Exception:
             controller.stop()
             raise
         self._window_controller = controller
         return window
 
+    def _start_monitor(self) -> None:
+        if not self.monitor_enabled:
+            return
+        monitor = ConnectionMonitor(
+            self.supervisor,
+            interval_seconds=self.monitor_interval_seconds,
+            auto_recover=self.auto_recover,
+            on_snapshot=self.on_snapshot,
+            on_state_change=self._handle_connection_state,
+            on_identity_change=self.on_identity_change,
+            on_error=self.on_error,
+            recovery_callback=self.recover_connection,
+        )
+        monitor.start()
+        self._monitor = monitor
+
+    def _handle_connection_state(self, state: ConnectionState) -> None:
+        mapping = {
+            ConnectionState.BROKER_CONNECTED: TerminalLifecycleState.CONNECTING,
+            ConnectionState.ACCOUNT_VERIFIED: TerminalLifecycleState.CONNECTING,
+            ConnectionState.CONNECTED: TerminalLifecycleState.CONNECTED,
+            ConnectionState.DEGRADED: TerminalLifecycleState.DEGRADED,
+            ConnectionState.DISCONNECTED: TerminalLifecycleState.DISCONNECTED,
+            ConnectionState.TERMINAL_READY: TerminalLifecycleState.DISCONNECTED,
+            ConnectionState.RECOVERING: TerminalLifecycleState.RECOVERING,
+            ConnectionState.FAILED: TerminalLifecycleState.FAILED,
+            ConnectionState.STOPPED: TerminalLifecycleState.STOPPED,
+        }
+        target = mapping[state]
+        if target is not self.lifecycle.state:
+            self.lifecycle.transition(target, f"connection_state:{state.value}")
+        if self.on_state_change is not None:
+            self.on_state_change(state)
+
     def close(self) -> None:
-        controller, self._window_controller = self._window_controller, None
-        if controller is not None:
-            controller.stop()
-        self._launch_result = None
-        self.supervisor.close()
+        monitor = self._monitor
+        if monitor is not None:
+            monitor.stop()
+            self._monitor = None
+        with self._lock:
+            controller, self._window_controller = self._window_controller, None
+            self._launch_result = None
+            try:
+                if controller is not None:
+                    controller.stop()
+            finally:
+                try:
+                    self.supervisor.close()
+                finally:
+                    self.lifecycle.stop()
