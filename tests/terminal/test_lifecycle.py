@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-import multiprocessing
+import subprocess
+import sys
+import time
 import tempfile
 import threading
 import unittest
@@ -47,12 +49,6 @@ class _FakeProcess:
 
     def poll(self) -> int | None:
         return None
-
-
-def _hold_launch_lock(lock_path: str, acquired: object, release: object) -> None:
-    with LaunchLock(Path(lock_path)):
-        getattr(acquired, "set")()
-        getattr(release, "wait")(10)
 
 class _FakeMT5:
     def __init__(
@@ -235,30 +231,43 @@ class LifecycleTests(unittest.TestCase):
 
     def test_launch_lock_serializes_processes_and_releases_after_owner_termination(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            context = multiprocessing.get_context("spawn")
             path = Path(directory) / "mt5.lock"
-            acquired = context.Event()
-            release = context.Event()
-            worker = context.Process(
-                target=_hold_launch_lock,
-                args=(str(path), acquired, release),
+            ready = Path(directory) / "ready"
+            release = Path(directory) / "release"
+            code = """
+import sys
+import time
+from pathlib import Path
+from mt5_platform.terminal.single_instance import LaunchLock
+
+with LaunchLock(Path(sys.argv[1])):
+    Path(sys.argv[2]).write_text("ready", encoding="utf-8")
+    while not Path(sys.argv[3]).exists():
+        time.sleep(0.01)
+"""
+            worker = subprocess.Popen(
+                [sys.executable, "-c", code, str(path), str(ready), str(release)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                text=True,
             )
-            worker.start()
             try:
-                self.assertTrue(acquired.wait(5))
+                deadline = time.monotonic() + 10
+                while not ready.exists() and worker.poll() is None and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self.assertTrue(ready.exists(), "lock owner subprocess did not acquire the lock")
                 with self.assertRaises(LaunchLockError):
                     with LaunchLock(path, timeout=0.1):
                         self.fail("a second process acquired an owned launch lock")
                 worker.terminate()
-                worker.join(5)
-                self.assertFalse(worker.is_alive())
+                worker.wait(timeout=5)
                 with LaunchLock(path):
                     pass
             finally:
-                release.set()
-                if worker.is_alive():
+                release.touch()
+                if worker.poll() is None:
                     worker.terminate()
-                worker.join(5)
+                    worker.wait(timeout=5)
 
     def test_recovery_rejects_invalid_numeric_limits(self) -> None:
         invalid = (
