@@ -23,6 +23,7 @@ class ConnectionMonitor:
         on_snapshot: Callable[[ConnectionSnapshot], None] | None = None,
         on_state_change: Callable[[ConnectionState], None] | None = None,
         on_error: Callable[[Exception], None] | None = None,
+        recovery_callback: Callable[[], ConnectionSnapshot] | None = None,
     ) -> None:
         if interval_seconds <= 0:
             raise ValueError("interval_seconds must be positive")
@@ -32,6 +33,7 @@ class ConnectionMonitor:
         self.on_snapshot = on_snapshot
         self.on_state_change = on_state_change
         self.on_error = on_error
+        self.recovery_callback = recovery_callback or supervisor.recover
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
         self._last_state = supervisor.state_machine.state
@@ -45,7 +47,7 @@ class ConnectionMonitor:
             self.auto_recover
             and self.supervisor.state_machine.state == ConnectionState.DISCONNECTED
         ):
-            snapshot = self.supervisor.recover()
+            snapshot = self.recovery_callback()
             if self.on_snapshot is not None:
                 self.on_snapshot(snapshot)
             self._notify_state_change()
