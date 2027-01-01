@@ -300,6 +300,21 @@ class TerminalWindows:
             self.hidden = False
             return self._apply(True)
 
+    def activate_and_maximize(self, timeout_seconds: float = 3.0):
+        """Restore, foreground and maximize this controller's exact terminal."""
+        from .window_state import activate_and_maximize
+
+        observation = activate_and_maximize(
+            Path(self.path),
+            timeout_seconds=timeout_seconds,
+            login=self.login,
+            server=self.server,
+            attachment=self._attachment,
+        )
+        with self._lock:
+            self.hidden = False
+        return observation
+
     def start(self, portable: bool) -> None:
         """Arm only after the worker confirms a connected, authenticated account."""
         self._portable = portable
