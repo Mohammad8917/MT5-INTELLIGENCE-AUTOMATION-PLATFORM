@@ -138,7 +138,7 @@ class ConnectionMonitor:
         if thread is None:
             return
         if thread is threading.current_thread():
-            raise RuntimeError("mt5.monitor.cannot_join_current_thread")
+            return
         thread.join(timeout_seconds)
         if thread.is_alive():
             raise TimeoutError("mt5.monitor.stop_timeout")

@@ -74,6 +74,7 @@ class ConnectionSupervisor:
                 max_tick_age_seconds=self.max_tick_age_seconds,
             )
         except MT5ConnectionError as error:
+            self.adapter.shutdown()
             if error.key == "mt5.api.terminal_info_unavailable":
                 self.state_machine.mark_disconnected(error.key)
                 raise TransientConnectionError(error.key) from error
@@ -119,8 +120,10 @@ class ConnectionSupervisor:
             self._last_snapshot = snapshot
             return snapshot
         except RecoveryFailed:
+            self.adapter.shutdown()
             self.state_machine.fail("mt5.connection.recovery_failed")
             raise
         except Exception:
+            self.adapter.shutdown()
             self.state_machine.fail("mt5.connection.recovery_failed")
             raise
