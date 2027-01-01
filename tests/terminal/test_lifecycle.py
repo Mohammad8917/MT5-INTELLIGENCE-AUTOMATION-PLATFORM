@@ -589,10 +589,16 @@ class LifecycleTests(unittest.TestCase):
                 account=AccountIdentity(123456, "Broker-Demo", company="Broker Ltd"),
                 expected_login=123456,
                 expected_server="Broker-Demo",
+                expected_broker="Broker Ltd",
                 account_matches=True,
-                data_freshness=DataFreshness.UNKNOWN,
-                tick_time_utc=None,
+                data_freshness=DataFreshness.FRESH,
+                tick_time_utc=datetime.now(UTC),
                 last_error=None,
+                observed_terminal_path=executable.parent,
+                terminal_path_matches=True,
+                terminal_build_matches=True,
+                terminal_broker_matches=True,
+                terminal_responsive=True,
             )
             launcher = Mock()
             launcher.launch.return_value = SimpleNamespace(
@@ -727,7 +733,7 @@ class LifecycleTests(unittest.TestCase):
             recovered = monitor.poll_once()
             self.assertTrue(recovered.account_verified)
             self.assertEqual(api.reads, 3)
-            self.assertEqual(machine.state, ConnectionState.ACCOUNT_VERIFIED)
+            self.assertEqual(machine.state, ConnectionState.CONNECTED)
             supervisor.close()
 
 
@@ -737,15 +743,21 @@ class LifecycleTests(unittest.TestCase):
             snapshot = ConnectionSnapshot(
                 observed_at=datetime.now(UTC),
                 terminal_path=executable,
-                terminal_version=None,
+                terminal_version=TerminalVersion(500, 0, 4600),
                 terminal_connected=True,
-                account=AccountIdentity(123456, "Broker-Demo"),
+                account=AccountIdentity(123456, "Broker-Demo", company="Broker Ltd"),
                 expected_login=123456,
                 expected_server="Broker-Demo",
+                expected_broker="Broker Ltd",
                 account_matches=True,
-                data_freshness=DataFreshness.UNKNOWN,
-                tick_time_utc=None,
+                data_freshness=DataFreshness.FRESH,
+                tick_time_utc=datetime.now(UTC),
                 last_error=None,
+                observed_terminal_path=executable.parent,
+                terminal_path_matches=True,
+                terminal_build_matches=True,
+                terminal_broker_matches=True,
+                terminal_responsive=True,
             )
             first_launch = SimpleNamespace(pid=456, reused_existing=False, process_stamp=123)
             second_launch = SimpleNamespace(pid=789, reused_existing=False, process_stamp=123)
