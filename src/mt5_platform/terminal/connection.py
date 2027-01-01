@@ -71,6 +71,7 @@ class OfficialMetaTrader5Adapter:
         freshness_symbol: str | None = None,
         max_tick_age_seconds: float = 120.0,
         timeout_ms: int = 10_000,
+        portable: bool = False,
     ) -> ConnectionSnapshot:
         if self._initialized:
             raise MT5ConnectionError("mt5.api.already_initialized")
@@ -85,6 +86,7 @@ class OfficialMetaTrader5Adapter:
             initialized = api.initialize(
                 path=str(path),
                 timeout=timeout_ms,
+                portable=portable,
             )
         except (OSError, RuntimeError, TypeError) as error:
             raise MT5ConnectionError("mt5.api.initialize_failed", self._error(api)) from error
