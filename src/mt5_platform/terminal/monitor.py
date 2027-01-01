@@ -7,7 +7,7 @@ from math import isfinite
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 
 from .contracts import ConnectionSnapshot, ConnectionState, WindowState
 from .recovery import RecoveryFailed
@@ -21,6 +21,18 @@ class TerminalProcessExitedError(RuntimeError):
 
 class TerminalWindowUnresponsiveError(RuntimeError):
     """The selected MT5 window stopped responding to bounded Win32 probes."""
+
+
+class TerminalProcessIdentityUnverifiedError(RuntimeError):
+    """The monitored process cannot be tied to its verified launch identity."""
+
+
+class TerminalWindowMissingError(RuntimeError):
+    """The selected terminal process has no main window."""
+
+
+class TerminalWindowStateUnknownError(RuntimeError):
+    """The selected terminal window state cannot be verified."""
 
 
 logger = logging.getLogger("mt5_platform.terminal.monitor")
@@ -89,11 +101,7 @@ class ConnectionMonitor:
         if previous is None or current is None or previous == current:
             return
         if self.on_identity_change is None:
-            logger.warning(
-                "mt5.account.identity_changed previous_login=%s current_login=%s",
-                previous[0],
-                current[0],
-            )
+            logger.warning("mt5.account.identity_changed")
             return
         event = AccountIdentityChange(
             previous_login=previous[0],
@@ -102,7 +110,7 @@ class ConnectionMonitor:
             current_login=current[0],
             current_server=current[1],
             current_broker=current[2],
-            observed_at=datetime.now(UTC),
+            observed_at=snapshot.observed_at,
         )
         try:
             self.on_identity_change(event)
@@ -120,10 +128,40 @@ class ConnectionMonitor:
                 snapshot = self.recovery_callback()
                 self._emit_snapshot(snapshot)
                 return snapshot
+            if status.process_identity_verified is not True:
+                error = TerminalProcessIdentityUnverifiedError(
+                    "mt5.monitor.process_identity_unverified"
+                )
+                self.supervisor.state_machine.mark_degraded(
+                    "terminal_process_identity_unverified"
+                )
+                self._notify_state_change()
+                self._report_error(error)
+                raise error
+            if not status.windows:
+                error = TerminalWindowMissingError("mt5.monitor.main_window_missing")
+                self.supervisor.state_machine.mark_degraded("terminal_main_window_missing")
+                self._notify_state_change()
+                self._report_error(error)
+                raise error
             if any(window.state is WindowState.NOT_RESPONDING for window in status.windows):
                 error = TerminalWindowUnresponsiveError("mt5.monitor.window_not_responding")
-                self.supervisor.state_machine.mark_degraded(str(error))
+                self.supervisor.state_machine.mark_degraded("terminal_window_not_responding")
                 self._notify_state_change()
+                self._report_error(error)
+                raise error
+            if any(
+                window.state not in {
+                    WindowState.VISIBLE,
+                    WindowState.MINIMIZED,
+                    WindowState.HIDDEN,
+                }
+                for window in status.windows
+            ):
+                error = TerminalWindowStateUnknownError("mt5.monitor.window_state_unknown")
+                self.supervisor.state_machine.mark_degraded("terminal_window_state_unknown")
+                self._notify_state_change()
+                self._report_error(error)
                 raise error
         try:
             snapshot = self.supervisor.refresh()
@@ -205,9 +243,12 @@ class ConnectionMonitor:
                 self._report_error(error)
 
     def _report_error(self, error: Exception) -> None:
-        logger.error("mt5.connection.monitor_error: %s", error)
+        logger.error("mt5.connection.monitor_error error_type=%s", type(error).__name__)
         if self.on_error is not None:
             try:
                 self.on_error(error)
-            except Exception:
-                logger.exception("mt5.connection.monitor_error_callback_failed")
+            except Exception as callback_error:
+                logger.error(
+                    "mt5.connection.monitor_error_callback_failed error_type=%s",
+                    type(callback_error).__name__,
+                )
