@@ -10,7 +10,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import processes
+from . import processes, window_identity
 from .single_instance import LaunchLock, LaunchLockError
 
 
@@ -26,6 +26,7 @@ class LaunchResult:
     pid: int
     started_at_monotonic: float
     reused_existing: bool
+    process_stamp: int | None = None
 
 
 ProcessLister = Callable[[], dict[int, str]]
@@ -40,12 +41,14 @@ class TerminalLauncher:
         process_starter: ProcessStarter = subprocess.Popen,
         monotonic: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
+        process_stamper: Callable[[int], int | None] = processes.process_stamp,
     ) -> None:
         self.lock_dir = Path(lock_dir)
         self.process_lister = process_lister or processes.running_executables
         self.process_starter = process_starter
         self.monotonic = monotonic
         self.sleep = sleep
+        self.process_stamper = process_stamper
 
     @staticmethod
     def _matching_pids(executable: Path, processes_by_pid: dict[int, str]) -> list[int]:
@@ -81,7 +84,13 @@ class TerminalLauncher:
                 if existing:
                     if len(existing) != 1:
                         raise TerminalLaunchError("mt5.launch.ambiguous_instances")
-                    return LaunchResult(target, existing[0], self.monotonic(), True)
+                    return LaunchResult(
+                        target,
+                        existing[0],
+                        self.monotonic(),
+                        True,
+                        self.process_stamper(existing[0]),
+                    )
 
                 command = [str(target)]
                 if portable:
@@ -110,8 +119,13 @@ class TerminalLauncher:
                         raise TerminalLaunchError("mt5.launch.process_exited_early")
                     pids = self._matching_pids(target, self.process_lister())
                     if process.pid in pids:
+                        window_identity.remember_launch(target, process)
                         return LaunchResult(
-                            target, process.pid, self.monotonic(), False
+                            target,
+                            process.pid,
+                            self.monotonic(),
+                            False,
+                            self.process_stamper(process.pid),
                         )
                     self.sleep(0.05)
                 raise TerminalLaunchError("mt5.launch.startup_timeout")
