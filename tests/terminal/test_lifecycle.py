@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import tempfile
+import threading
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,6 +25,7 @@ from mt5_platform.terminal.contracts import (
 from mt5_platform.terminal.launcher import TerminalLaunchError, TerminalLauncher
 from mt5_platform.terminal.recovery import ConnectionRecovery, RecoveryFailed
 from mt5_platform.terminal.runtime import TerminalRuntime
+from mt5_platform.terminal.monitor import ConnectionMonitor
 from mt5_platform.terminal.single_instance import LaunchLock
 from mt5_platform.terminal.state_machine import ConnectionStateMachine
 from mt5_platform.terminal.supervisor import ConnectionSupervisor
@@ -49,6 +51,8 @@ class _FakeMT5:
         self.tick_age = tick_age
         self.shutdown_calls = 0
         self.initialize_calls = []
+        self.login = 123456
+        self.server = "Broker-Demo"
 
     def initialize(self, *args, **kwargs):
         self.initialize_calls.append((args, kwargs))
@@ -64,8 +68,8 @@ class _FakeMT5:
         if not self.account_present:
             return None
         return SimpleNamespace(
-            login=123456,
-            server="Broker-Demo",
+            login=self.login,
+            server=self.server,
             company="Broker Ltd",
             name="Demo Account",
             currency="USD",
@@ -558,6 +562,77 @@ class LifecycleTests(unittest.TestCase):
                 runtime.start()
             controller.stop.assert_called_once()
             supervisor.close.assert_called_once()
+
+
+    def test_monitor_detects_account_identity_change_without_reinitializing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            api = _FakeMT5()
+            adapter = OfficialMetaTrader5Adapter(api)
+            machine = ConnectionStateMachine()
+            supervisor = ConnectionSupervisor(
+                adapter,
+                machine,
+                ConnectionRecovery(sleep=lambda _delay: None),
+                executable,
+                expected_login=123456,
+                expected_server="Broker-Demo",
+            )
+            supervisor.connect()
+            api.login = 999999
+            monitor = ConnectionMonitor(supervisor, auto_recover=False)
+            snapshot = monitor.poll_once()
+            self.assertEqual(snapshot.account.login, 999999)
+            self.assertEqual(machine.state, ConnectionState.DEGRADED)
+            self.assertEqual(len(api.initialize_calls), 1)
+            supervisor.close()
+
+    def test_monitor_start_stop_runs_periodic_observations(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            api = _FakeMT5()
+            adapter = OfficialMetaTrader5Adapter(api)
+            machine = ConnectionStateMachine()
+            supervisor = ConnectionSupervisor(
+                adapter,
+                machine,
+                ConnectionRecovery(sleep=lambda _delay: None),
+                executable,
+                expected_login=123456,
+                expected_server="Broker-Demo",
+            )
+            supervisor.connect()
+            observed = threading.Event()
+            monitor = ConnectionMonitor(
+                supervisor,
+                interval_seconds=0.01,
+                on_snapshot=lambda _snapshot: observed.set(),
+            )
+            monitor.start()
+            self.assertTrue(observed.wait(1.0))
+            monitor.stop()
+            self.assertFalse(monitor._thread)
+            supervisor.close()
+
+    def test_monitor_rejects_duplicate_start(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+            adapter = OfficialMetaTrader5Adapter(_FakeMT5())
+            supervisor = ConnectionSupervisor(
+                adapter,
+                ConnectionStateMachine(),
+                ConnectionRecovery(sleep=lambda _delay: None),
+                executable,
+                expected_login=123456,
+                expected_server="Broker-Demo",
+            )
+            supervisor.connect()
+            monitor = ConnectionMonitor(supervisor, interval_seconds=0.1)
+            monitor.start()
+            with self.assertRaises(RuntimeError):
+                monitor.start()
+            monitor.stop()
+            supervisor.close()
 
 
 if __name__ == "__main__":
