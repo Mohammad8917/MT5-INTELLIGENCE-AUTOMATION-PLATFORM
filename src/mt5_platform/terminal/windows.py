@@ -17,8 +17,7 @@ from typing import TYPE_CHECKING
 from ctypes import wintypes
 from pathlib import Path
 
-from . import processes
-from . import window_identity
+from . import processes, window_identity
 
 if TYPE_CHECKING:
     from .window_state import WindowObservation
