@@ -80,6 +80,7 @@ def inspect_window(hwnd: int, pid: int, *, timeout_ms: int = 1500) -> WindowObse
     result = ctypes.c_size_t()
     # A bounded WM_NULL round-trip avoids classifying a slow but healthy window
     # as hung based only on elapsed time in the caller.
+    ctypes.set_last_error(0)
     responded = api.SendMessageTimeoutW(
         hwnd, 0, 0, 0, 0x0002, timeout_ms, ctypes.byref(result)
     )
