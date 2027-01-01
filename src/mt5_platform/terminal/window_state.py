@@ -54,9 +54,13 @@ def _user32() -> object:
     return api
 
 
-def _main_windows(path: Path) -> list[tuple[int, int]]:
+def _main_windows(
+    path: Path, login: int | None = None, server: str = "", attachment: object | None = None
+) -> list[tuple[int, int]]:
     try:
-        rows = window_identity.select_windows(path)
+        rows = window_identity.select_windows(
+            path, login, server, attachment=attachment
+        )
     except window_identity.WindowIdentityError as error:
         raise WindowControlError(str(error)) from error
     return [(hwnd, pid) for hwnd, pid, _visible, owned in rows if not owned]
@@ -99,11 +103,14 @@ def activate_and_maximize(
     timeout_seconds: float = 3.0,
     monotonic: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
+    login: int | None = None,
+    server: str = "",
+    attachment: object | None = None,
 ) -> WindowObservation:
     if timeout_seconds <= 0:
         raise ValueError("timeout_seconds must be positive")
     api = _user32()
-    windows = _main_windows(Path(path).resolve())
+    windows = _main_windows(Path(path).resolve(), login, server, attachment)
     if len(windows) != 1:
         raise WindowControlError(
             "mt5.window.not_found" if not windows else "mt5.window.ambiguous"
