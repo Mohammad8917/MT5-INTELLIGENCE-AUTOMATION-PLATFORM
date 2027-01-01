@@ -162,7 +162,10 @@ jobs:
           uv run --no-sync mypy src
       - name: Install complete developer toolchain
         if: matrix.python-version == '3.13'
-        run: uv sync --frozen --no-default-groups --group test --group quality --group type --group dev
+        run: uv sync --frozen --no-default-groups --group test --group quality --group type --group dev --group architecture
+      - name: Verify import architecture contracts
+        if: matrix.python-version == '3.13'
+        run: uv run --no-sync lint-imports
       - name: Run pre-commit hooks
         if: matrix.python-version == '3.13'
         run: uv run --no-sync pre-commit run --all-files
@@ -213,7 +216,7 @@ jobs:
 
   mutation:
     name: Linux / Mutation testing
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     needs: resolve
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -242,7 +245,7 @@ jobs:
       - name: Verify baseline tests
         run: uv run --frozen pytest
       - name: Run mutation testing
-        run: uv run --frozen mutmut run
+        run: uv run --frozen mutmut run --exit-code
       - name: Publish mutation summary
         if: always()
         run: uv run --frozen mutmut results
