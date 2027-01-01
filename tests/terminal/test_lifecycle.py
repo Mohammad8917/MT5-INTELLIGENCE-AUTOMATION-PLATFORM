@@ -340,6 +340,7 @@ class LifecycleTests(unittest.TestCase):
             observed_at=now,
             terminal_path=Path("C:/MT5/terminal64.exe"),
             terminal_version=TerminalVersion(500, 0, 4600),
+            observed_terminal_path=Path("C:/MT5"),
             expected_login=123,
             expected_server="Demo",
             expected_broker="Broker Ltd",
