@@ -1,0 +1,145 @@
+name: Quality gates
+
+on:
+  push:
+    branches:
+      - feature/mt5-terminal-lifecycle-connection-20270101
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  resolve:
+    name: Resolve locked dependencies
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          architecture: x64
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version-file: pyproject.toml
+          enable-cache: true
+      - name: Resolve or verify lockfile
+        shell: pwsh
+        run: |
+          if (Test-Path uv.lock) {
+            uv lock --check
+          } else {
+            uv lock
+          }
+      - name: Upload resolved lockfile
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resolved-uv-lock
+          path: uv.lock
+          if-no-files-found: error
+          retention-days: 3
+
+  quality:
+    name: Windows / Python ${{ matrix.python-version }}
+    needs: resolve
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.13", "3.14", "3.15", "3.16"]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download resolved lockfile
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: resolved-uv-lock
+          path: .
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+          allow-prereleases: true
+          architecture: x64
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version-file: pyproject.toml
+          enable-cache: true
+      - name: Install locked test and quality dependencies
+        run: uv sync --frozen --no-default-groups --group test --group quality
+      - name: Compile source and tests
+        run: python -m compileall -q src tests
+      - name: Ruff lint
+        run: uv run --frozen ruff check src tests
+      - name: Ruff format
+        run: uv run --frozen ruff format --check src tests
+      - name: Unit, property and branch-coverage tests
+        run: uv run --frozen pytest --cov=mt5_platform --cov-branch --cov-report=term-missing --cov-report=xml --cov-fail-under=100
+      - name: Bandit security scan
+        run: uv run --frozen bandit -r src
+      - name: Dependency vulnerability audit
+        run: uv run --frozen pip-audit
+      - name: Strict mypy type check
+        if: matrix.python-version != '3.16'
+        run: |
+          uv sync --frozen --no-default-groups --group type
+          uv run --frozen mypy src
+      - name: Build wheel
+        if: matrix.python-version == '3.13'
+        run: uv build
+
+  mutation:
+    name: Windows / Mutation testing
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: resolve
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download resolved lockfile
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: resolved-uv-lock
+          path: .
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          architecture: x64
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version-file: pyproject.toml
+          enable-cache: true
+      - name: Install locked mutation dependencies
+        run: uv sync --frozen --no-default-groups --group test --group mutation
+      - name: Verify baseline tests
+        run: uv run --frozen pytest
+      - name: Run mutation testing
+        run: uv run --frozen mutmut run
+      - name: Publish mutation summary
+        if: always()
+        run: uv run --frozen mutmut results
