@@ -341,10 +341,15 @@ class LifecycleTests(unittest.TestCase):
             terminal_version=None,
             expected_login=123,
             expected_server="Demo",
-            data_freshness=DataFreshness.UNKNOWN,
-            tick_time_utc=None,
+            expected_broker="Broker Ltd",
+            data_freshness=DataFreshness.FRESH,
+            tick_time_utc=datetime.now(UTC),
             last_error=None,
             terminal_connected=True,
+            terminal_path_matches=True,
+            terminal_build_matches=True,
+            terminal_broker_matches=True,
+            terminal_responsive=True,
         )
         no_account = ConnectionSnapshot(
             **common, account=None, account_matches=False
@@ -511,7 +516,7 @@ class LifecycleTests(unittest.TestCase):
             snapshot = supervisor.connect()
             self.assertTrue(snapshot.account_verified)
             self.assertEqual(api.reads, 2)
-            self.assertEqual(machine.state, ConnectionState.ACCOUNT_VERIFIED)
+            self.assertEqual(machine.state, ConnectionState.CONNECTED)
             supervisor.close()
 
     def test_account_is_not_verified_without_both_expected_identity_fields(self):
@@ -536,10 +541,16 @@ class LifecycleTests(unittest.TestCase):
                 account=account,
                 expected_login=123456,
                 expected_server="Broker-Demo",
+                expected_broker="Broker Ltd",
                 account_matches=True,
-                data_freshness=DataFreshness.UNKNOWN,
-                tick_time_utc=None,
+                data_freshness=DataFreshness.FRESH,
+                tick_time_utc=datetime.now(UTC),
                 last_error=None,
+                observed_terminal_path=executable.parent,
+                terminal_path_matches=True,
+                terminal_build_matches=True,
+                terminal_broker_matches=True,
+                terminal_responsive=True,
             )
             launch = SimpleNamespace(pid=456, reused_existing=False, process_stamp=123)
             launcher = Mock()
@@ -560,6 +571,7 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(result.launch, launch)
             self.assertEqual(result.connection, snapshot)
             self.assertEqual(result.window, window)
+            self.assertTrue(result.connected)
             controller.identify.assert_called_once_with(123456, "Broker-Demo")
             controller.attach.assert_called_once()
             runtime.close()
@@ -572,9 +584,9 @@ class LifecycleTests(unittest.TestCase):
             snapshot = ConnectionSnapshot(
                 observed_at=datetime.now(UTC),
                 terminal_path=executable,
-                terminal_version=None,
+                terminal_version=TerminalVersion(500, 0, 4600),
                 terminal_connected=True,
-                account=AccountIdentity(123456, "Broker-Demo"),
+                account=AccountIdentity(123456, "Broker-Demo", company="Broker Ltd"),
                 expected_login=123456,
                 expected_server="Broker-Demo",
                 account_matches=True,
@@ -641,6 +653,8 @@ class LifecycleTests(unittest.TestCase):
                 executable,
                 expected_login=123456,
                 expected_server="Broker-Demo",
+                expected_broker="Broker Ltd",
+                freshness_symbol="EURUSD",
             )
             supervisor.connect()
             observed = threading.Event()
@@ -666,6 +680,8 @@ class LifecycleTests(unittest.TestCase):
                 executable,
                 expected_login=123456,
                 expected_server="Broker-Demo",
+                expected_broker="Broker Ltd",
+                freshness_symbol="EURUSD",
             )
             supervisor.connect()
             monitor = ConnectionMonitor(supervisor, interval_seconds=0.1)
@@ -703,6 +719,8 @@ class LifecycleTests(unittest.TestCase):
                 executable,
                 expected_login=123456,
                 expected_server="Broker-Demo",
+                expected_broker="Broker Ltd",
+                freshness_symbol="EURUSD",
             )
             supervisor.connect()
             monitor = ConnectionMonitor(supervisor, auto_recover=True)
@@ -739,10 +757,10 @@ class LifecycleTests(unittest.TestCase):
             first_controller = Mock()
             second_controller = Mock()
             first_controller.activate_and_maximize.return_value = WindowObservation(
-                10, 20, WindowState.VISIBLE, True, True
+                10, 456, WindowState.VISIBLE, True, True
             )
             second_controller.activate_and_maximize.return_value = WindowObservation(
-                11, 21, WindowState.VISIBLE, True, True
+                11, 789, WindowState.VISIBLE, True, True
             )
             controllers = iter((first_controller, second_controller))
             runtime = TerminalRuntime(
