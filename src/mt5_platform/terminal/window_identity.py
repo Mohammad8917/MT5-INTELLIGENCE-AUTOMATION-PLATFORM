@@ -250,19 +250,19 @@ def select_windows(
             and attachment.server == server
             and processes.process_stamp(attachment.pid) == attachment.stamp
         )
-        if attachment_valid:
-            selected = [
-                w
-                for w in mains
-                if w.pid == attachment.pid
-                and w.hwnd == attachment.hwnd
-                and _safe_title(w.title, login, server)
-            ]
-            if not selected:
-                _not_found(path, login, server, mains)
-                return []
-        else:
-            selected = []
+        if not attachment_valid:
+            _not_found(path, login, server, mains)
+            return []
+        selected = [
+            w
+            for w in mains
+            if w.pid == attachment.pid
+            and w.hwnd == attachment.hwnd
+            and _safe_title(w.title, login, server)
+        ]
+        if not selected:
+            _not_found(path, login, server, mains)
+            return []
     else:
         selected = []
 

@@ -122,7 +122,7 @@ class WindowIdentityTests(unittest.TestCase):
             )
         ]
         self.assertEqual(
-            identity.select_windows(self.new, 222, "Exness-MT5Real18", rows=rows, executables={})[
+            identity.select_windows(self.new, 222, "Exness-MT5Real18", rows=rows, executables={20: self.new})[
                 0
             ][1],
             20,
