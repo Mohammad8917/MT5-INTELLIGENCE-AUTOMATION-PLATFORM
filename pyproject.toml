@@ -1,0 +1,88 @@
+[project]
+name = "mt5-platform"
+version = "0.1.0"
+description = "MT5 terminal discovery, lifecycle management, and read-only connection verification"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = []
+
+[project.optional-dependencies]
+mt5 = [
+    "MetaTrader5==5.0.6231; sys_platform == 'win32' and python_version < '3.15'",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.6,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+test = [
+    "pytest>=9.0.0,<10",
+    "pytest-cov>=7.0.0,<8",
+    "hypothesis>=6.150.0,<7",
+]
+quality = [
+    "ruff>=0.17.0,<0.18",
+    "bandit>=1.9.4,<2",
+    "pip-audit>=2.10.0,<3",
+]
+type = [
+    "mypy>=2.4.0,<3; python_version < '3.16'",
+]
+mutation = [
+    "mutmut>=3.10.0,<4; python_version < '3.16'",
+]
+dev = [
+    "pre-commit>=4.6.2,<5",
+]
+
+[tool.uv]
+required-version = ">=0.13.13"
+default-groups = ["test", "quality"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-config --strict-markers"
+
+[tool.coverage.run]
+branch = true
+parallel = true
+source = ["mt5_platform"]
+
+[tool.coverage.report]
+fail_under = 100
+precision = 2
+show_missing = true
+skip_covered = false
+exclude_lines = [
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.:",
+]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "ANN", "SIM", "RUF"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["ANN001", "ANN201", "ANN202"]
+
+[tool.mypy]
+files = ["src"]
+python_version = "3.13"
+strict = true
+warn_unreachable = true
+warn_unused_configs = true
+warn_unused_ignores = true
+disallow_any_unimported = true
+
+[tool.bandit]
+exclude_dirs = ["tests"]
+
+[tool.mutmut]
+source_paths = ["src/mt5_platform"]
+pytest_add_cli_args_test_selection = ["tests/"]
