@@ -363,24 +363,7 @@ jobs:
             "Mutation validation step outcome: ${{ steps.mutation.outcome }}"
           )
           if (Test-Path mutation-results.txt) {
-            $count = @(Get-Content mutation-results.txt | Where-Object { $_ -match '^\s{4,}\S.*:\s+\S.*
-            $summary += "Mutant result records: $count"
-            $summary += "Full per-mutant results: mutation-results.txt"
-          } else {
-            $summary += "Mutant results were not produced; inspect the failed preceding step."
-          }
-          $summary | Set-Content -Path mutation-summary.txt -Encoding utf8
-      - name: Upload mutation evidence
-        if: always()
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
-        with:
-          name: mutation-evidence-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            mutation-summary.txt
-            mutation-results.txt
-          if-no-files-found: warn
-          retention-days: 30
- }).Count
+            $count = @(Get-Content mutation-results.txt | Where-Object { $_ -match '^\s{4,}\S.*:\s+\S.*$' }).Count
             $summary += "Mutant result records: $count"
             $summary += "Full per-mutant results: mutation-results.txt"
           } else {
