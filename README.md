@@ -120,7 +120,7 @@ uv export --frozen --no-default-groups --extra mt5 --format cyclonedx1.5 --outpu
 uv build
 ```
 
-Mutation testing uses the pinned Mutmut 3.10.0 release and runs in the Windows CI job on pull requests, scheduled runs, and manual dispatches. This release supports Windows through `spawn` process isolation; it is slower than POSIX `fork`, but avoids claiming unsupported native Windows behavior:
+Mutation testing uses the pinned Mutmut 3.10.0 release and runs in the Windows CI job on branch pushes, pull requests, scheduled runs, and manual dispatches. This release supports Windows through `spawn` process isolation; it is slower than POSIX `fork`, but avoids claiming unsupported native Windows behavior:
 
 ```bash
 uv sync --no-default-groups --group test --group mutation
