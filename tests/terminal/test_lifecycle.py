@@ -52,18 +52,25 @@ class _FakeMT5:
         self.tick_age = tick_age
         self.shutdown_calls = 0
         self.initialize_calls = []
+        self.terminal_path = None
         self.login = 123456
         self.server = "Broker-Demo"
 
     def initialize(self, *args, **kwargs):
         self.initialize_calls.append((args, kwargs))
+        self.terminal_path = kwargs.get("path")
         return self.initialize_result
 
     def shutdown(self):
         self.shutdown_calls += 1
 
     def terminal_info(self):
-        return SimpleNamespace(connected=self.connected)
+        return SimpleNamespace(
+            connected=self.connected,
+            path=str(Path(self.terminal_path).parent),
+            build=4600,
+            company="Broker Ltd",
+        )
 
     def account_info(self):
         if not self.account_present:
@@ -197,6 +204,7 @@ class LifecycleTests(unittest.TestCase):
                 executable,
                 expected_login=123456,
                 expected_server="broker-demo",
+                expected_broker="Broker Ltd",
                 freshness_symbol="EURUSD",
             )
             self.assertTrue(snapshot.broker_connected)
@@ -221,7 +229,12 @@ class LifecycleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             adapter = OfficialMetaTrader5Adapter(_FakeMT5())
-            snapshot = adapter.connect(executable, expected_login=999)
+            snapshot = adapter.connect(
+                executable,
+                expected_login=999,
+                expected_server="Broker-Demo",
+                expected_broker="Broker Ltd",
+            )
             self.assertTrue(snapshot.broker_connected)
             self.assertFalse(snapshot.account_verified)
             adapter.shutdown()
@@ -242,7 +255,8 @@ class LifecycleTests(unittest.TestCase):
             executable = self._executable(directory)
             adapter = OfficialMetaTrader5Adapter(_FakeMT5(connected=False))
             snapshot = adapter.connect(executable)
-            self.assertFalse(snapshot.broker_connected)
+            self.assertTrue(snapshot.broker_connected)
+            self.assertFalse(snapshot.account_verified)
             adapter.shutdown()
 
     def test_connection_failure_reports_official_api_error(self):
@@ -280,7 +294,8 @@ class LifecycleTests(unittest.TestCase):
             adapter = OfficialMetaTrader5Adapter(_FakeMT5(account=False))
             snapshot = adapter.connect(executable)
             self.assertIsNone(snapshot.account)
-            self.assertFalse(snapshot.broker_connected)
+            self.assertTrue(snapshot.broker_connected)
+            self.assertFalse(snapshot.account_verified)
             adapter.shutdown()
 
     def test_state_machine_tracks_disconnected_terminal_and_verified_account(self):
@@ -292,22 +307,30 @@ class LifecycleTests(unittest.TestCase):
             terminal_version=TerminalVersion(500, 0, 4600),
             expected_login=123,
             expected_server="Demo",
+            expected_broker="Broker Ltd",
             tick_time_utc=datetime.now(UTC),
             last_error=None,
             data_freshness=DataFreshness.FRESH,
+            terminal_path_matches=True,
+            terminal_build_matches=True,
+            terminal_broker_matches=True,
+            terminal_responsive=True,
         )
         disconnected = ConnectionSnapshot(
-            **base, terminal_connected=False, account=None, account_matches=False
+            **(base | {"terminal_responsive": False}),
+            terminal_connected=False,
+            account=None,
+            account_matches=False,
         )
         self.assertEqual(machine.observe(disconnected), ConnectionState.DISCONNECTED)
         verified = ConnectionSnapshot(
             **base,
             terminal_connected=True,
-            account=AccountIdentity(123, "Demo"),
+            account=AccountIdentity(123, "Demo", company="Broker Ltd"),
             account_matches=True,
         )
-        self.assertEqual(machine.observe(verified), ConnectionState.ACCOUNT_VERIFIED)
-        self.assertEqual(len(machine.history), 1)
+        self.assertEqual(machine.observe(verified), ConnectionState.CONNECTED)
+        self.assertEqual(len(machine.history), 3)
 
     def test_state_machine_distinguishes_ready_and_identity_mismatch(self):
         machine = ConnectionStateMachine()
@@ -326,7 +349,7 @@ class LifecycleTests(unittest.TestCase):
         no_account = ConnectionSnapshot(
             **common, account=None, account_matches=False
         )
-        self.assertEqual(machine.observe(no_account), ConnectionState.TERMINAL_READY)
+        self.assertEqual(machine.observe(no_account), ConnectionState.DEGRADED)
         mismatch = ConnectionSnapshot(
             **common, account=AccountIdentity(456, "Other"), account_matches=False
         )
@@ -428,10 +451,12 @@ class LifecycleTests(unittest.TestCase):
                 executable,
                 expected_login=123456,
                 expected_server="Broker-Demo",
+                expected_broker="Broker Ltd",
+                freshness_symbol="EURUSD",
             )
             snapshot = supervisor.connect()
             self.assertTrue(snapshot.account_verified)
-            self.assertEqual(machine.state, ConnectionState.ACCOUNT_VERIFIED)
+            self.assertEqual(machine.state, ConnectionState.CONNECTED)
             supervisor.close()
 
     def test_connection_supervisor_fails_closed_on_account_mismatch(self):
@@ -446,6 +471,8 @@ class LifecycleTests(unittest.TestCase):
                 executable,
                 expected_login=999,
                 expected_server="Broker-Demo",
+                expected_broker="Broker Ltd",
+                freshness_symbol="EURUSD",
             )
             with self.assertRaises(RecoveryFailed):
                 supervisor.connect()
@@ -478,6 +505,8 @@ class LifecycleTests(unittest.TestCase):
                 executable,
                 expected_login=123456,
                 expected_server="Broker-Demo",
+                expected_broker="Broker Ltd",
+                freshness_symbol="EURUSD",
             )
             snapshot = supervisor.connect()
             self.assertTrue(snapshot.account_verified)
@@ -498,7 +527,7 @@ class LifecycleTests(unittest.TestCase):
     def test_runtime_runs_launch_verify_and_window_activation_in_order(self):
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
-            account = AccountIdentity(123456, "Broker-Demo")
+            account = AccountIdentity(123456, "Broker-Demo", company="Broker Ltd")
             snapshot = ConnectionSnapshot(
                 observed_at=datetime.now(UTC),
                 terminal_path=executable,
@@ -587,6 +616,8 @@ class LifecycleTests(unittest.TestCase):
                 executable,
                 expected_login=123456,
                 expected_server="Broker-Demo",
+                expected_broker="Broker Ltd",
+                freshness_symbol="EURUSD",
             )
             supervisor.connect()
             api.login = 999999
