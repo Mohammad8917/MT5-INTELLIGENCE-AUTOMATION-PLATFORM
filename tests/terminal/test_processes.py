@@ -100,6 +100,36 @@ class ProcessInspectionTests(unittest.TestCase):
         self.assertEqual(result, {123: r"C:\Broker\terminal64.exe"})
         api.CloseHandle.assert_called_once_with(100)
 
+    def test_process_stamp_is_unavailable_off_windows(self) -> None:
+        with patch.object(processes.os, "name", "posix"):
+            self.assertIsNone(processes.process_stamp(456))
+
+    def test_running_executables_is_empty_off_windows(self) -> None:
+        with patch.object(processes.os, "name", "posix"):
+            self.assertEqual(processes.running_executables(), {})
+
+    def test_running_executables_expands_pid_buffer_when_full(self) -> None:
+        api = Mock()
+        calls = 0
+
+        def enumerate_processes(pids: object, _size: int, needed: object) -> bool:
+            nonlocal calls
+            calls += 1
+            process_array = cast(Any, pids)
+            needed_value = cast(Any, needed)._obj
+            if calls == 1:
+                needed_value.value = ctypes.sizeof(process_array)
+            else:
+                process_array[0] = 123
+                needed_value.value = ctypes.sizeof(processes.wintypes.DWORD)
+            return True
+
+        api.K32EnumProcesses.side_effect = enumerate_processes
+        api.OpenProcess.return_value = 0
+        with patch.object(processes.ctypes, "WinDLL", return_value=api):
+            self.assertEqual(processes.running_executables(), {})
+        self.assertEqual(api.K32EnumProcesses.call_count, 2)
+
     def test_running_executables_returns_empty_when_process_enumeration_fails(self) -> None:
         api = Mock()
         api.K32EnumProcesses.return_value = False
