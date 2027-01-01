@@ -42,9 +42,9 @@ jobs:
       - name: Resolve or verify lockfile
         shell: pwsh
         run: |
-          if ($env:GITHUB_EVENT_NAME -eq "pull_request") {
+          if ($env:GITHUB_EVENT_NAME -eq "pull_request" -or $env:GITHUB_REF_NAME -ne "feature/mt5-terminal-lifecycle-connection-20270101") {
             if (-not (Test-Path uv.lock)) {
-              throw "uv.lock is required for pull requests"
+              throw "uv.lock is required for verification"
             }
             uv lock --check
           } else {
@@ -60,7 +60,9 @@ jobs:
 
   persist-lock:
     name: Persist dependency lock
-    if: github.event_name != 'pull_request'
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.ref_name == 'feature/mt5-terminal-lifecycle-connection-20270101'
     needs: resolve
     runs-on: ubuntu-latest
     permissions:
@@ -146,7 +148,7 @@ jobs:
       - name: Install locked formatter
         run: uv sync --frozen --no-default-groups --group quality
       - name: Apply Ruff formatting on branch pushes
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref_name == 'feature/mt5-terminal-lifecycle-connection-20270101'
         run: uv run --frozen ruff format src tests
       - name: Verify Ruff formatting
         run: uv run --frozen ruff format --check src tests
@@ -154,7 +156,7 @@ jobs:
         id: commit
         shell: pwsh
         run: |
-          if ($env:GITHUB_EVENT_NAME -eq "pull_request") {
+          if ($env:GITHUB_EVENT_NAME -eq "pull_request" -or $env:GITHUB_REF_NAME -ne "feature/mt5-terminal-lifecycle-connection-20270101") {
             "commit_sha=$env:GITHUB_SHA" >> $env:GITHUB_OUTPUT
             exit 0
           }
@@ -215,49 +217,55 @@ jobs:
         with:
           version-file: pyproject.toml
           enable-cache: true
-      - name: Install locked test and quality dependencies
-        run: uv sync --frozen --no-default-groups --group test --group quality
+      - name: Install locked test, quality and supported MT5 runtime dependencies
+        run: uv sync --frozen --no-default-groups --group test --group quality --extra mt5
       - name: Compile source and tests
+        if: ${{ !cancelled() }}
         run: python -m compileall -q src tests
       - name: Ruff lint
+        if: ${{ !cancelled() }}
         run: uv run --frozen ruff check src tests
       - name: Ruff format
+        if: ${{ !cancelled() }}
         run: uv run --frozen ruff format --check src tests
       - name: Unit, property and branch-coverage tests
+        if: ${{ !cancelled() }}
         run: uv run --frozen pytest --cov=mt5_platform --cov-branch --cov-report=term-missing --cov-report=xml --cov-fail-under=100
       - name: Bandit security scan
+        if: ${{ !cancelled() }}
         run: uv run --frozen bandit -r src
       - name: Dependency vulnerability audit
+        if: ${{ !cancelled() }}
         run: uv run --frozen pip-audit
       - name: Strict mypy type check
-        if: matrix.python-version != '3.16'
+        if: ${{ !cancelled() && matrix.python-version != '3.16' }}
         run: |
           uv sync --frozen --no-default-groups --group type
           uv run --no-sync mypy src
       - name: Install complete developer toolchain
-        if: matrix.python-version == '3.13'
-        run: uv sync --frozen --no-default-groups --group test --group quality --group type --group dev --group architecture
+        if: ${{ !cancelled() && matrix.python-version == '3.13' }}
+        run: uv sync --frozen --no-default-groups --group test --group quality --group type --group dev --group architecture --extra mt5
       - name: Verify import architecture contracts
-        if: matrix.python-version == '3.13'
+        if: ${{ !cancelled() && matrix.python-version == '3.13' }}
         run: uv run --no-sync lint-imports
       - name: Run pre-commit hooks
-        if: matrix.python-version == '3.13'
+        if: ${{ !cancelled() && matrix.python-version == '3.13' }}
         run: uv run --no-sync pre-commit run --all-files
       - name: Verify hooks made no source changes
-        if: matrix.python-version == '3.13'
+        if: ${{ !cancelled() && matrix.python-version == '3.13' }}
         run: git diff --exit-code
       - name: Export installed dependency license inventory
-        if: matrix.python-version == '3.13'
+        if: ${{ !cancelled() && matrix.python-version == '3.13' }}
         shell: pwsh
         run: uv run --no-sync pip-licenses --format=markdown --with-urls > licenses.md
       - name: Export runtime SBOM
-        if: matrix.python-version == '3.13'
+        if: ${{ !cancelled() && matrix.python-version == '3.13' }}
         run: uv export --frozen --no-default-groups --extra mt5 --format cyclonedx1.5 --output-file sbom-runtime.cdx.json
       - name: Export full development SBOM
-        if: matrix.python-version == '3.13'
+        if: ${{ !cancelled() && matrix.python-version == '3.13' }}
         run: uv export --frozen --all-groups --all-extras --format cyclonedx1.5 --output-file sbom-development.cdx.json
       - name: Upload SBOM artifacts
-        if: matrix.python-version == '3.13'
+        if: ${{ !cancelled() && matrix.python-version == '3.13' }}
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
           name: sbom-python-${{ matrix.python-version }}
@@ -267,7 +275,7 @@ jobs:
             licenses.md
           if-no-files-found: error
       - name: Build wheel
-        if: matrix.python-version == '3.13'
+        if: ${{ !cancelled() && matrix.python-version == '3.13' }}
         run: uv build
 
   secret-scan:
@@ -290,7 +298,12 @@ jobs:
 
   mutation:
     name: Windows / Mutation testing
-    if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: >-
+      always() &&
+      needs.resolve.result == 'success' &&
+      (needs.persist-lock.result == 'success' || needs.persist-lock.result == 'skipped') &&
+      needs.format.result == 'success' &&
+      (github.event_name == 'pull_request' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     needs: [resolve, persist-lock, format]
     runs-on: windows-latest
     timeout-minutes: 90
@@ -330,11 +343,11 @@ jobs:
             throw "Unable to retrieve Mutmut 3.10.0 results"
           }
           $results | Set-Content -Path mutation-results.txt -Encoding utf8
-          $mutantLines = @($results | Where-Object { $_ -match '^\s+.+:\s+\S+$' })
+          $mutantLines = @($results | Where-Object { $_ -match '^\s{4,}\S.*:\s+\S.*$' })
           if ($mutantLines.Count -eq 0) {
             throw "Mutation testing produced no mutant result records"
           }
-          $notKilled = @($mutantLines | Where-Object { $_ -notmatch '^\s+.+:\s+killed$' })
+          $notKilled = @($mutantLines | Where-Object { $_ -notmatch ':\s+killed\s*$' })
           if ($notKilled.Count -gt 0) {
             Write-Output $notKilled
             throw "Mutation testing left mutants alive, skipped, timed out, untested, or unclassified"
