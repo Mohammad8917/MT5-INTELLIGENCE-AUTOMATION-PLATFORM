@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import os
-import subprocess  # nosec B404 -- SEC-EXC-001: argv-only Popen with shell=False; see docs/SECURITY-EXCEPTIONS.md.
+# SEC-EXC-001: argv-only Popen with shell=False; see docs/SECURITY-EXCEPTIONS.md.
+import subprocess  # nosec B404
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
