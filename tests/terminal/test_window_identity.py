@@ -28,6 +28,7 @@ class WindowIdentityTests(unittest.TestCase):
             identity.Window(203, 20, True, True, "Login", "#32770"),
         ]
         self.aliases = {10: self.old, 20: self.old}
+        self.correct_paths = {10: self.old, 20: self.new}
         with identity._lock:
             identity._launches.clear()
             identity._missing.clear()
@@ -40,13 +41,29 @@ class WindowIdentityTests(unittest.TestCase):
         **kwargs: object,
     ) -> list[tuple[int, int, bool, bool]]:
         return identity.select_windows(
-            self.new, login, server, rows=self.rows, executables=self.aliases, **kwargs
+            self.new, login, server, rows=self.rows, executables=self.correct_paths, **kwargs
         )
 
-    def test_account_title_finds_new_terminal_despite_wrong_executable_path(self) -> None:
-        self.assertEqual(self.select(222), [(202, 20, True, False), (203, 20, True, True)])
-        self.assertEqual(self.select(22), [])  # exact login, not a substring
-        self.assertEqual(self.select(222, "Other-Demo"), [])
+    def test_account_title_never_overrides_wrong_executable_path(self) -> None:
+        self.assertEqual(self.select(222), [])
+        self.assertEqual(
+            identity.select_windows(
+                self.new, 222, "Broker-Demo", rows=self.rows, executables=self.correct_paths
+            ),
+            [(202, 20, True, False), (203, 20, True, True)],
+        )
+        self.assertEqual(
+            identity.select_windows(
+                self.new, 22, "Broker-Demo", rows=self.rows, executables=self.correct_paths
+            ),
+            [],
+        )
+        self.assertEqual(
+            identity.select_windows(
+                self.new, 222, "Other-Demo", rows=self.rows, executables=self.correct_paths
+            ),
+            [],
+        )
 
     def test_server_delimiters_include_demo_colon_but_never_a_longer_server(self) -> None:
         titles = (
@@ -64,7 +81,7 @@ class WindowIdentityTests(unittest.TestCase):
                         53182812,
                         "ICMarketsSC-Demo",
                         rows=rows,
-                        executables=self.aliases,
+                        executables=self.correct_paths,
                     ),
                     [(202, 20, True, False)],
                 )
@@ -133,6 +150,7 @@ class WindowIdentityTests(unittest.TestCase):
             )
 
     def test_missing_window_logs_once_per_state_with_account_and_candidates(self) -> None:
+        self.aliases = self.correct_paths
         with patch.object(identity, "logger") as logger:
             self.assertEqual(self.select(999), [])
             self.assertEqual(self.select(999), [])
@@ -160,7 +178,7 @@ class WindowIdentityTests(unittest.TestCase):
         controller.identify(222, "Broker-Demo")
         with (
             patch.object(identity, "enumerate_windows", side_effect=lambda: self.rows),
-            patch.object(identity.processes, "running_executables", return_value=self.aliases),
+            patch.object(identity.processes, "running_executables", return_value=self.correct_paths),
             patch.object(identity.processes, "process_stamp", return_value=123) as stamp,
         ):
             controller.attach("C:/MT5/new")
@@ -200,9 +218,10 @@ class WindowIdentityTests(unittest.TestCase):
         process = Mock(pid=20)
         process.poll.return_value = None
         identity.remember_launch(self.new, process)
-        self.assertEqual(self.select(111)[0][1], 10)
+        self.assertEqual(self.select(111), [])  # live launched PID cannot be overridden by title
         process.poll.return_value = 0
-        self.assertEqual(self.select(222)[0][1], 20)  # title, not stale PID
+        self.aliases = self.correct_paths
+        self.assertEqual(self.select(222)[0][1], 20)  # exact path after launched handle exits
         self.assertIsNone(identity.launched_pid(self.new))
 
     def test_duplicate_logins_or_path_matches_are_refused(self) -> None:
@@ -217,7 +236,9 @@ class WindowIdentityTests(unittest.TestCase):
             )
         )
         with self.assertRaises(identity.WindowIdentityError):
-            self.select(222)
+            identity.select_windows(
+                self.new, 222, "Broker-Demo", rows=self.rows, executables=self.correct_paths
+            )
         with self.assertRaises(identity.WindowIdentityError):
             identity.select_windows(self.old, rows=self.rows, executables=self.aliases)
 

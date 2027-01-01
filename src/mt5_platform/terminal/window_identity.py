@@ -1,4 +1,4 @@
-"""Identify one MT5 main window even when Wine aliases executable paths."""
+"""Identify one MT5 main window using process and canonical executable identity."""
 
 # Modified from PhaCod/ZoneTradingApp-OSS at commit
 # 59d441aaa0df8fa883f240ef303c59a11f11f935 (Apache-2.0).
@@ -206,6 +206,15 @@ def enumerate_windows() -> list[Window]:
     return result
 
 
+def _matches_expected_account(title: str, login: int | None, server: str) -> bool:
+    if login is None:
+        return False
+    account = re.match(r"^\\s*(\\d+)\\s*(?:-|:)", title)
+    if account is None or int(account[1]) != login:
+        return False
+    return not server or bool(_account_pattern(login, server).search(title))
+
+
 def select_windows(
     path: str | Path,
     login: int | None = None,
@@ -216,41 +225,65 @@ def select_windows(
     pid: int | None = None,
     attachment: Attachment | None = None,
 ) -> list[tuple[int, int, bool, bool]]:
-    """PID we launched, then exact account/server title, then unambiguous path.
+    """Select only a window owned by the launched PID or exact executable path.
 
-    A path fallback is allowed only for one process/main window and a title
-    that does not contradict the account. Wine may alias unrelated EXE paths.
+    Account/server title evidence may disambiguate processes at that exact path;
+    it can never override a conflicting executable path or launched PID.
     """
     rows = enumerate_windows() if rows is None else rows
     mains = [w for w in rows if not w.owned and w.class_name == MAIN_CLASS]
-    pid = launched_pid(path) if pid is None else pid
-    selected = [
-        w for w in mains if pid is not None and w.pid == pid and _safe_title(w.title, login, server)
-    ]
-    if (
-        not selected
-        and attachment is not None
-        and attachment.login == login
-        and attachment.server == server
-        and processes.process_stamp(attachment.pid) == attachment.stamp
-    ):
+    launched = launched_pid(path) if pid is None else pid
+
+    # A live process handle is the strongest identity. If its window is absent
+    # or its title contradicts the requested account, fail closed: do not fall
+    # through to another process merely because its title looks familiar.
+    if launched is not None:
         selected = [
-            w
-            for w in mains
-            if w.pid == attachment.pid
-            and w.hwnd == attachment.hwnd
-            and _safe_title(w.title, login, server)
+            w for w in mains if w.pid == launched and _safe_title(w.title, login, server)
         ]
-    if not selected and login:
-        pattern = _account_pattern(login, server)
-        selected = [w for w in mains if pattern.search(w.title)]
-    if not selected:
+        if not selected:
+            _not_found(path, login, server, mains)
+            return []
+    elif attachment is not None:
+        attachment_valid = (
+            attachment.login == login
+            and attachment.server == server
+            and processes.process_stamp(attachment.pid) == attachment.stamp
+        )
+        if attachment_valid:
+            selected = [
+                w
+                for w in mains
+                if w.pid == attachment.pid
+                and w.hwnd == attachment.hwnd
+                and _safe_title(w.title, login, server)
+            ]
+            if not selected:
+                _not_found(path, login, server, mains)
+                return []
+        else:
+            selected = []
+    else:
+        selected = []
+
+    if not selected and launched is None:
         executables = processes.running_executables() if executables is None else executables
-        wanted = {p for p, exe in executables.items() if _key(exe) == _key(path)}
+        wanted = {process_id for process_id, exe in executables.items() if _key(exe) == _key(path)}
         path_matches = [w for w in mains if w.pid in wanted]
-        if len(wanted) > 1 and path_matches:
-            raise WindowIdentityError("mt5.window.ambiguous")
-        selected = [w for w in path_matches if _safe_title(w.title, login, server)]
+        safe_matches = [w for w in path_matches if _safe_title(w.title, login, server)]
+        account_matches = [
+            w for w in safe_matches if _matches_expected_account(w.title, login, server)
+        ]
+
+        # If several processes share this exact executable path, an exact
+        # account/server title may select one. An unnumbered title cannot.
+        if len(wanted) > 1:
+            selected = account_matches if len({w.pid for w in account_matches}) == 1 else []
+            if not selected and path_matches:
+                raise WindowIdentityError("mt5.window.ambiguous")
+        else:
+            selected = safe_matches
+
     if len(selected) > 1:
         raise WindowIdentityError("mt5.window.ambiguous")
     if not selected:
@@ -259,7 +292,7 @@ def select_windows(
     with _lock:
         _missing.pop(_key(path), None)
     chosen = selected[0]
-    # Owned dialogs block hiding, but other internal unowned windows stay private.
+    # Owned dialogs belong to the chosen PID; unrelated process windows stay out.
     return [
         (w.hwnd, w.pid, w.visible, w.owned)
         for w in rows
