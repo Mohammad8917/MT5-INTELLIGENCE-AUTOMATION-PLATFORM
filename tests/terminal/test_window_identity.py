@@ -237,8 +237,25 @@ class WindowIdentityTests(unittest.TestCase):
         )
         with self.assertRaises(identity.WindowIdentityError):
             identity.select_windows(
-                self.new, 222, "Broker-Demo", rows=self.rows, executables=self.correct_paths
+                self.new,
+                222,
+                "Broker-Demo",
+                rows=self.rows,
+                executables={20: self.new, 30: self.new},
             )
+        self.rows[-1] = identity.Window(
+            303, 30, True, False, "333 - Broker-Demo - Other", identity.MAIN_CLASS
+        )
+        self.assertEqual(
+            identity.select_windows(
+                self.new,
+                222,
+                "Broker-Demo",
+                rows=self.rows,
+                executables={20: self.new, 30: self.new},
+            )[0][1],
+            20,
+        )
         with self.assertRaises(identity.WindowIdentityError):
             identity.select_windows(self.old, rows=self.rows, executables=self.aliases)
 
