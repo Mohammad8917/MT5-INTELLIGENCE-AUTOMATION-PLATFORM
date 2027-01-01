@@ -49,7 +49,12 @@ class ConnectionSupervisor:
             raise ValueError("expected server and broker are required")
         if not isinstance(freshness_symbol, str) or not freshness_symbol.strip():
             raise ValueError("freshness_symbol is required")
-        if not isfinite(max_tick_age_seconds) or max_tick_age_seconds <= 0:
+        if (
+            isinstance(max_tick_age_seconds, bool)
+            or not isinstance(max_tick_age_seconds, (int, float))
+            or not isfinite(max_tick_age_seconds)
+            or max_tick_age_seconds <= 0
+        ):
             raise ValueError("max_tick_age_seconds must be finite and positive")
         self.adapter = adapter
         self.state_machine = state_machine

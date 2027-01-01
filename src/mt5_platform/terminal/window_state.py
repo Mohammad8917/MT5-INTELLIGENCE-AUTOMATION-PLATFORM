@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+from math import isfinite
 import os
 import time
 from collections.abc import Callable
@@ -130,8 +131,8 @@ def inspect_window(hwnd: int, pid: int, *, timeout_ms: int = 1500) -> WindowObse
     """Inspect a specific HWND, verifying owner PID and bounded responsiveness."""
     if hwnd <= 0 or pid <= 0:
         raise ValueError("hwnd and pid must be positive")
-    if timeout_ms <= 0:
-        raise ValueError("timeout_ms must be positive")
+    if isinstance(timeout_ms, bool) or not isinstance(timeout_ms, int) or timeout_ms <= 0:
+        raise ValueError("timeout_ms must be a positive integer")
     api = _user32()
     if not api.IsWindow(hwnd):
         alive = _process_alive(pid)
@@ -185,8 +186,13 @@ def activate_and_maximize(
     server: str = "",
     attachment: window_identity.Attachment | None = None,
 ) -> WindowObservation:
-    if timeout_seconds <= 0:
-        raise ValueError("timeout_seconds must be positive")
+    if (
+        isinstance(timeout_seconds, bool)
+        or not isinstance(timeout_seconds, (int, float))
+        or not isfinite(timeout_seconds)
+        or timeout_seconds <= 0
+    ):
+        raise ValueError("timeout_seconds must be finite and positive")
     api = _user32()
     windows = _main_windows(Path(path).resolve(), login, server, attachment)
     if len(windows) != 1:

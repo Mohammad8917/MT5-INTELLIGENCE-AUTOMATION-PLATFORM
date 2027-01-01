@@ -171,6 +171,8 @@ class ConnectionStateMachine:
                 self._transition(ConnectionState.STOPPED, "supervisor_stopped")
 
     def _transition(self, target: ConnectionState, reason: str) -> ConnectionState:
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError("transition reason is required")
         if target is self._state:
             return self._state
         allowed = self._ALLOWED[self._state]

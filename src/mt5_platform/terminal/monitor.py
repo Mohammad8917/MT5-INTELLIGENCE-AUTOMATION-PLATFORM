@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from math import isfinite
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -50,8 +51,13 @@ class ConnectionMonitor:
         recovery_callback: Callable[[], ConnectionSnapshot] | None = None,
         preflight: Callable[[], TerminalObservation] | None = None,
     ) -> None:
-        if interval_seconds <= 0:
-            raise ValueError("interval_seconds must be positive")
+        if (
+            isinstance(interval_seconds, bool)
+            or not isinstance(interval_seconds, (int, float))
+            or not isfinite(interval_seconds)
+            or interval_seconds <= 0
+        ):
+            raise ValueError("interval_seconds must be finite and positive")
         self.supervisor = supervisor
         self.interval_seconds = interval_seconds
         self.auto_recover = auto_recover
@@ -157,8 +163,13 @@ class ConnectionMonitor:
         self._thread.start()
 
     def stop(self, timeout_seconds: float = 5.0) -> None:
-        if timeout_seconds <= 0:
-            raise ValueError("timeout_seconds must be positive")
+        if (
+            isinstance(timeout_seconds, bool)
+            or not isinstance(timeout_seconds, (int, float))
+            or not isfinite(timeout_seconds)
+            or timeout_seconds <= 0
+        ):
+            raise ValueError("timeout_seconds must be finite and positive")
         self._stop_event.set()
         thread = self._thread
         if thread is None:

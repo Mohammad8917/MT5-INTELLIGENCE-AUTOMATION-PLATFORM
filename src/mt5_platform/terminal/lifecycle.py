@@ -147,7 +147,7 @@ class TerminalLifecycleStateMachine:
             return tuple(self._history)
 
     def transition(self, target: TerminalLifecycleState, reason: str) -> TerminalLifecycleState:
-        if not reason.strip():
+        if not isinstance(reason, str) or not reason.strip():
             raise ValueError("transition reason is required")
         with self._lock:
             if target is self._state:
