@@ -53,7 +53,13 @@ class ExecutableVersionReaderTests(unittest.TestCase):
         api.VerQueryValueW.side_effect = query_value
         return api
 
-    def _valid_info(self, *, signature: int = 0xFEEF04BD, file_build: int = 6231, product_build: int = 6231) -> version_info._FixedFileInfo:
+    def _valid_info(
+        self,
+        *,
+        signature: int = 0xFEEF04BD,
+        file_build: int = 6231,
+        product_build: int = 6231,
+    ) -> version_info._FixedFileInfo:
         info = version_info._FixedFileInfo()
         info.dwSignature = signature
         info.dwFileVersionMS = 5 << 16
@@ -88,11 +94,13 @@ class ExecutableVersionReaderTests(unittest.TestCase):
         self.assertEqual(result.build, 6231)
 
     def test_reports_unsupported_platform(self) -> None:
-        with patch.object(version_info.os, "name", "posix"):
-            with self.assertRaisesRegex(
+        with (
+            patch.object(version_info.os, "name", "posix"),
+            self.assertRaisesRegex(
                 version_info.ExecutableVersionError, "unsupported_platform"
-            ):
-                version_info.read_executable_version(Path("terminal64.exe"))
+            ),
+        ):
+            version_info.read_executable_version(Path("terminal64.exe"))
 
     def test_rejects_missing_or_wrong_executable(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -115,11 +123,11 @@ class ExecutableVersionReaderTests(unittest.TestCase):
             with (
                 patch.object(version_info.os, "name", "nt"),
                 patch.object(version_info.ctypes, "WinDLL", return_value=api),
-            ):
-                with self.assertRaisesRegex(
+                self.assertRaisesRegex(
                     version_info.ExecutableVersionError, "resource_unavailable"
-                ):
-                    version_info.read_executable_version(executable)
+                ),
+            ):
+                version_info.read_executable_version(executable)
 
     def test_reports_version_resource_read_failure(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -128,11 +136,11 @@ class ExecutableVersionReaderTests(unittest.TestCase):
             with (
                 patch.object(version_info.os, "name", "nt"),
                 patch.object(version_info.ctypes, "WinDLL", return_value=api),
-            ):
-                with self.assertRaisesRegex(
+                self.assertRaisesRegex(
                     version_info.ExecutableVersionError, "read_failed"
-                ):
-                    version_info.read_executable_version(executable)
+                ),
+            ):
+                version_info.read_executable_version(executable)
 
     def test_reports_unavailable_fixed_info(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -141,11 +149,11 @@ class ExecutableVersionReaderTests(unittest.TestCase):
             with (
                 patch.object(version_info.os, "name", "nt"),
                 patch.object(version_info.ctypes, "WinDLL", return_value=api),
-            ):
-                with self.assertRaisesRegex(
+                self.assertRaisesRegex(
                     version_info.ExecutableVersionError, "fixed_info_unavailable"
-                ):
-                    version_info.read_executable_version(executable)
+                ),
+            ):
+                version_info.read_executable_version(executable)
 
     def test_reports_invalid_fixed_info_pointer_or_length(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -170,11 +178,11 @@ class ExecutableVersionReaderTests(unittest.TestCase):
             with (
                 patch.object(version_info.os, "name", "nt"),
                 patch.object(version_info.ctypes, "WinDLL", return_value=api),
-            ):
-                with self.assertRaisesRegex(
+                self.assertRaisesRegex(
                     version_info.ExecutableVersionError, "signature_invalid"
-                ):
-                    version_info.read_executable_version(executable)
+                ),
+            ):
+                version_info.read_executable_version(executable)
 
 
 if __name__ == "__main__":
