@@ -95,6 +95,10 @@ class ConnectionMonitor:
         if self.on_state_change is not None:
             self.on_state_change(state)
 
-    @staticmethod
-    def _report_error(error: Exception) -> None:
+    def _report_error(self, error: Exception) -> None:
         logger.error("mt5.connection.monitor_error: %s", error)
+        if self.on_error is not None:
+            try:
+                self.on_error(error)
+            except Exception:
+                logger.exception("mt5.connection.monitor_error_callback_failed")
