@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Protocol
 
-from .connection import OfficialMetaTrader5Adapter
 from .contracts import ConnectionSnapshot
 from .launcher import LaunchResult, TerminalLauncher
 from .supervisor import ConnectionSupervisor
