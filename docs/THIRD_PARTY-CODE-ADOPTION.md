@@ -75,7 +75,7 @@ Implementation branch: `feature/mt5-terminal-lifecycle-connection-20270101`.
 - `recovery.py`: bounded exponential-backoff retry primitive; retry eligibility is supplied by an explicit policy.
 - `supervisor.py`: composes connection observation, exact account/server verification, state transitions and bounded recovery; account identity mismatch is non-retryable.
 - `runtime.py`: composes launch, account verification and exact-window activation; tracks the launched PID, reports process status and can relaunch/reconnect during recovery.
-- `monitor.py`: periodic account/server identity monitoring, state-change callbacks and bounded reconnect; accepts a process-aware recovery callback from `TerminalRuntime`.
+- `monitor.py`: periodic account/server identity monitoring, state-change callbacks and bounded reconnect. The callback is injectable, but this branch does not wire it to `TerminalRuntime` by default; the default is `supervisor.recover`, which does not relaunch a crashed terminal. Full monitor-to-runtime recovery remains an open integration defect.
 - `tests/terminal/test_lifecycle.py`: 33 unit-test cases added for launch decisions, API snapshots, identity checks, state transitions, monitoring, recovery and runtime orchestration.
 
 ### Source and licensing decisions
@@ -103,7 +103,7 @@ Implementation branch: `feature/mt5-terminal-lifecycle-connection-20270101`.
 | 11 | Read account information | Read-only account identity and non-secret account metadata | Code added; live account proof pending |
 | 12 | Detect account/environment changes | Non-disruptive periodic snapshot monitor compares exact expected login/server and emits state changes | Code and tests added; live account-switch proof pending |
 | 13 | Connection state machine | Explicit disconnected/ready/verified/degraded/recovering/failed states | Code and tests added; matrix execution reported below |
-| 14 | Connection recovery | Monitor reconnects broker disconnects with bounded retry; runtime can relaunch a missing terminal and reconnect | Code and tests added; live crash/reconnect proof pending |
+| 14 | Connection recovery | Monitor can reconnect through its default supervisor callback; Runtime can separately relaunch a missing terminal. The two paths are not wired together by default. | Partial; automatic monitor-triggered crash relaunch is not implemented or tested. |
 | 15 | Exact successful-connection criteria | Terminal connected + account present + exact expected login/server match; tick freshness remains a separate dimension | Code added; live broker proof pending |
 
 ### Validation status — do not interpret as acceptance
@@ -125,3 +125,18 @@ Implementation branch: `feature/mt5-terminal-lifecycle-connection-20270101`.
 - Relevance: local named-pipe EA architecture, account/terminal data modules and Python/Rust client; the Python extension uses PyO3.
 - Rejection reason: the EA and protocol include order submission/modification/closing and kill-switch/trading handlers; its setup requires enabling Algo Trading and DLL imports. Transplanting the EA wholesale would violate this subsystem's read-only connection boundary and increase operational permissions. The Python binding's published classifiers list CPython 3.11–3.14; no 3.15/3.16 compatibility was verified.
 - Decision: **not copied**. It remains a candidate source only for a separately reviewed, strictly read-only EA/protocol fork. No source from this repository has been added to the target branch.
+
+
+## Quality-engineering and process-management sources evaluated
+
+| Repository | Inspected ref | License | Relevant material | Decision |
+|---|---|---|---|---|
+| [rudikershaw/python-uv-nox-ruff-bandit-pytest](https://github.com/rudikershaw/python-uv-nox-ruff-bandit-pytest) | `1c1b678365ce134d3695f7cd4e61d7c3e09a6130` | MIT | uv project groups, Ruff, mypy, Bandit, pytest-cov, and dependency audit sessions | Selected as a configuration reference; only relevant configuration patterns are adapted, not its placeholder project. |
+| [smarlhens/python-boilerplate](https://github.com/smarlhens/python-boilerplate) | `04b900bba60795387beeb03e89a1e7bfc40c005f` | MIT | Least-privilege GitHub Actions, immutable action SHAs, locked uv installation, type/lint/test gates, wheel build | Selected for CI design patterns only. Its `requires-python >=3.15` excludes this project's 3.13/3.14 target, so its project configuration is not copied wholesale. |
+| [boxed/mutmut](https://github.com/boxed/mutmut) | `58adb3a804eeab17a0d8a3a86b6e706d990c750e` | BSD-3-Clause | Mutation testing runner and Windows execution support | Selected as a development tool dependency; no mutmut source code is copied. Mutation execution is isolated from the normal PR matrix. |
+| [giampaolo/psutil](https://github.com/giampaolo/psutil) | `6cd3813ef66d6f71b7cad24f8d2a731b5a2ee50c` | BSD-3-Clause | Process enumeration, process creation time, PID-reuse detection | Evaluated but not adopted as a dependency: the current subsystem already uses native Windows process APIs and process creation stamps; replacing them without demonstrated correctness or coverage benefit would add a dependency and duplicate the existing implementation. |
+| [pywinauto/pywinauto](https://github.com/pywinauto/pywinauto) | `46b1b0ae8b6cc1a5cb066ada7f88e44677231a47` | BSD-3-Clause | Windows GUI automation and control discovery | Not adopted for this terminal-lifecycle slice. Existing MT5 window matching relies on its specific Win32 main-window class and PID/account identity; pywinauto would add a broad automation dependency without replacing that identity contract. |
+| [ryankanno/cookiecutter-py](https://github.com/ryankanno/cookiecutter-py) | `4f4fcf6db8dc1a840c371813265d14d2cb0d3a93` | MIT | uv, mypy, pytest, coverage, Ruff and pre-commit template | Not adopted: its declared Python range is `>=3.11,<3.14`, incompatible with the project's Python 3.14–3.16 target range. |
+| [Ranteck/PyStrict-strict-python](https://github.com/Ranteck/PyStrict-strict-python) | `develop` (inspected 2027-01-01) | No license file found in inspected root tree | Strict Ruff and basedpyright configuration | Not copied or adapted because a reusable license grant was not established. |
+
+The process-management and GUI candidates were not adopted merely to increase dependency count. Reuse is accepted only where it improves the current subsystem without creating a second implementation of an already-covered responsibility.
