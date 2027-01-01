@@ -1,6 +1,9 @@
 name: Mutation tests
 
 on:
+  push:
+    branches:
+      - feature/mt5-terminal-lifecycle-connection-20270101
   pull_request:
     branches:
       - main
