@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from math import isfinite
 from pathlib import Path
 
 from .connection import MT5ConnectionError, OfficialMetaTrader5Adapter
@@ -33,14 +34,14 @@ class ConnectionSupervisor:
         freshness_symbol: str,
         max_tick_age_seconds: float = 120.0,
     ) -> None:
-        if expected_login <= 0:
+        if isinstance(expected_login, bool) or expected_login <= 0:
             raise ValueError("expected_login must be positive")
         if not expected_server.strip() or not expected_broker.strip():
             raise ValueError("expected server and broker are required")
         if not freshness_symbol.strip():
             raise ValueError("freshness_symbol is required")
-        if max_tick_age_seconds < 0:
-            raise ValueError("max_tick_age_seconds must be non-negative")
+        if not isfinite(max_tick_age_seconds) or max_tick_age_seconds <= 0:
+            raise ValueError("max_tick_age_seconds must be finite and positive")
         self.adapter = adapter
         self.state_machine = state_machine
         self.recovery = recovery
