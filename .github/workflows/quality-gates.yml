@@ -135,10 +135,10 @@ jobs:
         run: uv run --no-sync pip-licenses --format=markdown --with-urls > licenses.md
       - name: Export runtime SBOM
         if: ${{ !cancelled() && matrix.python-version == '3.13' }}
-        run: uv export --frozen --no-default-groups --extra mt5 --format cyclonedx1.5 --output-file sbom-runtime.cdx.json
+        run: uv export --preview-features sbom-export --frozen --no-default-groups --extra mt5 --format cyclonedx1.5 --output-file sbom-runtime.cdx.json
       - name: Export full development SBOM
         if: ${{ !cancelled() && matrix.python-version == '3.13' }}
-        run: uv export --frozen --all-groups --all-extras --format cyclonedx1.5 --output-file sbom-development.cdx.json
+        run: uv export --preview-features sbom-export --frozen --all-groups --all-extras --format cyclonedx1.5 --output-file sbom-development.cdx.json
       - name: Upload SBOM artifacts
         if: ${{ !cancelled() && matrix.python-version == '3.13' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
