@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
+from math import isfinite
 from pathlib import Path
 
 
@@ -22,9 +23,11 @@ class ConnectionState(StrEnum):
     TERMINAL_READY = "terminal_ready"
     BROKER_CONNECTED = "broker_connected"
     ACCOUNT_VERIFIED = "account_verified"
+    CONNECTED = "connected"
     DEGRADED = "degraded"
     RECOVERING = "recovering"
     FAILED = "failed"
+    STOPPED = "stopped"
 
 
 class DataFreshness(StrEnum):
@@ -64,6 +67,21 @@ class AccountIdentity:
     trade_allowed: bool | None = None
     trade_expert: bool | None = None
 
+    def __post_init__(self) -> None:
+        if self.login <= 0 or not self.server.strip():
+            raise ValueError("account login and server are required")
+        for value in (
+            self.balance,
+            self.credit,
+            self.profit,
+            self.equity,
+            self.margin,
+            self.margin_free,
+            self.margin_level,
+        ):
+            if value is not None and not isfinite(value):
+                raise ValueError("account monetary values must be finite")
+
 
 @dataclass(frozen=True, slots=True)
 class ConnectionSnapshot:
@@ -78,11 +96,40 @@ class ConnectionSnapshot:
     data_freshness: DataFreshness
     tick_time_utc: datetime | None
     last_error: tuple[int, str] | None
+    expected_broker: str | None = None
+    observed_terminal_path: Path | None = None
+    terminal_path_matches: bool = False
+    terminal_build_matches: bool = False
+    terminal_responsive: bool = False
+
+    def __post_init__(self) -> None:
+        if self.observed_at.tzinfo is None or self.observed_at.utcoffset() is None:
+            raise ValueError("observed_at must be timezone-aware")
+        if self.tick_time_utc is not None and (
+            self.tick_time_utc.tzinfo is None or self.tick_time_utc.utcoffset() is None
+        ):
+            raise ValueError("tick_time_utc must be timezone-aware")
+        if self.expected_login is not None and self.expected_login <= 0:
+            raise ValueError("expected login must be positive")
+        if self.expected_server is not None and not self.expected_server.strip():
+            raise ValueError("expected server cannot be empty")
+        if self.expected_broker is not None and not self.expected_broker.strip():
+            raise ValueError("expected broker cannot be empty")
 
     @property
     def broker_connected(self) -> bool:
-        return self.terminal_connected and self.account is not None
+        return self.terminal_responsive and self.terminal_connected
 
     @property
     def account_verified(self) -> bool:
-        return self.broker_connected and self.account_matches
+        return (
+            self.broker_connected
+            and self.account is not None
+            and self.account_matches
+            and self.terminal_path_matches
+            and self.terminal_build_matches
+        )
+
+    @property
+    def connection_ready(self) -> bool:
+        return self.account_verified and self.data_freshness is DataFreshness.FRESH
