@@ -339,7 +339,7 @@ class LifecycleTests(unittest.TestCase):
         api.ShowWindowAsync.return_value = False  # return value is prior visibility, not success
         api.SetForegroundWindow.return_value = True
         before = WindowObservation(10, 20, WindowState.MINIMIZED, False)
-        after = WindowObservation(10, 20, WindowState.VISIBLE, True)
+        after = WindowObservation(10, 20, WindowState.VISIBLE, True, True)
         with patch("mt5_platform.terminal.window_state._user32", return_value=api), patch(
             "mt5_platform.terminal.window_state._main_windows", return_value=[(10, 20)]
         ), patch(
