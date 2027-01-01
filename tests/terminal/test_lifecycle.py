@@ -722,7 +722,11 @@ class LifecycleTests(unittest.TestCase):
             ) as inspect:
                 status = runtime.inspect_status()
             self.assertTrue(status.process_running)
-            inspect.assert_called_once_with(executable, known_pids=(789,))
+            inspect.assert_called_once()
+            self.assertEqual(
+                Path(inspect.call_args.args[0]).resolve(), executable.resolve()
+            )
+            self.assertEqual(inspect.call_args.kwargs, {"known_pids": (789,)})
             runtime.close()
             second_controller.stop.assert_called_once()
 
