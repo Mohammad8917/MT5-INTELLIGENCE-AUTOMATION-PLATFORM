@@ -8,9 +8,18 @@ from mt5_platform.terminal.models import TerminalInstance
 class TerminalInstanceTests(unittest.TestCase):
     def test_accepts_valid_instance_with_and_without_account_identity(self) -> None:
         configured = TerminalInstance(
-            "demo", "Demo", "C:/Broker/terminal64.exe", portable=True, login=123456, server="Broker-Demo"
+            "demo",
+            "Demo",
+            "C:/Broker/terminal64.exe",
+            portable=True,
+            login=123456,
+            server="Broker-Demo",
         )
-        discovered = TerminalInstance("portable", "Portable", "C:/Portable/terminal64.exe")
+        discovered = TerminalInstance(
+            "portable",
+            "Portable",
+            "C:/Portable/terminal64.exe",
+        )
         self.assertTrue(configured.portable)
         self.assertEqual(configured.login, 123456)
         self.assertIsNone(discovered.login)

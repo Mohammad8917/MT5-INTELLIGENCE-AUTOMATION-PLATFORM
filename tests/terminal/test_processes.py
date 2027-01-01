@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any, cast
 from unittest.mock import Mock, patch
 
 from mt5_platform.terminal import processes
@@ -28,9 +29,16 @@ class ProcessInspectionTests(unittest.TestCase):
             setattr(pointer._obj, "value", 259) or True
         )
 
-        def set_times(_handle, created, _exited, _kernel, _user):
-            created._obj.dwHighDateTime = 1
-            created._obj.dwLowDateTime = 2
+        def set_times(
+            _handle: object,
+            created: object,
+            _exited: object,
+            _kernel: object,
+            _user: object,
+        ) -> bool:
+            file_time = cast(Any, created)._obj
+            file_time.dwHighDateTime = 1
+            file_time.dwLowDateTime = 2
             return True
 
         api.GetProcessTimes.side_effect = set_times
@@ -65,18 +73,25 @@ class ProcessInspectionTests(unittest.TestCase):
     def test_running_executables_enumerates_only_queryable_processes(self) -> None:
         api = Mock()
 
-        def enumerate_processes(pids, _size, needed):
-            pids[0] = 123
-            pids[1] = 456
-            needed._obj.value = 2 * ctypes.sizeof(processes.wintypes.DWORD)
+        def enumerate_processes(pids: object, _size: int, needed: object) -> bool:
+            process_array = cast(Any, pids)
+            process_array[0] = 123
+            process_array[1] = 456
+            cast(Any, needed)._obj.value = 2 * ctypes.sizeof(processes.wintypes.DWORD)
             return True
 
         api.K32EnumProcesses.side_effect = enumerate_processes
         api.OpenProcess.side_effect = [100, 0]
 
-        def query_image(_handle, _flags, buffer, length):
-            buffer.value = r"C:\Broker\terminal64.exe"
-            length._obj.value = len(buffer.value)
+        def query_image(
+            _handle: object,
+            _flags: int,
+            buffer: object,
+            length: object,
+        ) -> bool:
+            image_buffer = cast(Any, buffer)
+            image_buffer.value = r"C:\Broker\terminal64.exe"
+            cast(Any, length)._obj.value = len(image_buffer.value)
             return True
 
         api.QueryFullProcessImageNameW.side_effect = query_image
@@ -117,9 +132,10 @@ class ProcessInspectionTests(unittest.TestCase):
     def test_request_close_posts_only_to_visible_windows_owned_by_requested_pids(self) -> None:
         api = Mock()
 
-        def enumerate_windows(callback, parameter):
-            callback(101, parameter)
-            callback(202, parameter)
+        def enumerate_windows(callback: object, parameter: object) -> bool:
+            callback_function = cast(Any, callback)
+            callback_function(101, parameter)
+            callback_function(202, parameter)
             return True
 
         api.EnumWindows.side_effect = enumerate_windows
