@@ -783,6 +783,7 @@ class LifecycleTests(unittest.TestCase):
                 supervisor,
                 window_factory=lambda _path: next(controllers),
                 process_stamper=lambda _pid: 123,
+                monitor_enabled=False,
             )
             runtime.start()
             recovered = runtime.recover()
