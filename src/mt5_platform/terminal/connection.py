@@ -8,11 +8,11 @@ and inspects its current authenticated session.
 from __future__ import annotations
 
 import math
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from importlib import import_module
 from pathlib import Path
 from types import ModuleType
-from typing import Protocol
+from typing import Protocol, cast
 
 from .contracts import (
     AccountIdentity,
@@ -29,14 +29,44 @@ class MT5ConnectionError(RuntimeError):
         self.last_error = last_error
 
 
+class _TerminalInfo(Protocol):
+    connected: bool
+    path: str
+    build: int
+    company: str
+
+
+class _AccountInfo(Protocol):
+    login: int
+    server: str
+    company: str
+    name: str
+    currency: str
+    trade_mode: int
+    leverage: int
+    balance: float
+    credit: float
+    profit: float
+    equity: float
+    margin: float
+    margin_free: float
+    margin_level: float
+    trade_allowed: bool
+    trade_expert: bool
+
+
+class _TickInfo(Protocol):
+    time: float
+
+
 class MT5API(Protocol):
     def initialize(self, *args: object, **kwargs: object) -> bool: ...
     def shutdown(self) -> None: ...
-    def terminal_info(self) -> object | None: ...
-    def account_info(self) -> object | None: ...
-    def version(self) -> tuple[object, ...] | None: ...
+    def terminal_info(self) -> _TerminalInfo | None: ...
+    def account_info(self) -> _AccountInfo | None: ...
+    def version(self) -> tuple[int, int, str] | None: ...
     def last_error(self) -> tuple[int, str]: ...
-    def symbol_info_tick(self, symbol: str) -> object | None: ...
+    def symbol_info_tick(self, symbol: str) -> _TickInfo | None: ...
 
 
 class OfficialMetaTrader5Adapter:
@@ -50,7 +80,7 @@ class OfficialMetaTrader5Adapter:
                 module: ModuleType = import_module("MetaTrader5")
             except ImportError as error:
                 raise MT5ConnectionError("mt5.api.unavailable") from error
-            self._api = module  # type: ignore[assignment]
+            self._api = cast(MT5API, module)
         return self._api
 
     @staticmethod
@@ -121,7 +151,7 @@ class OfficialMetaTrader5Adapter:
                 api, freshness_symbol, max_tick_age_seconds
             )
             return ConnectionSnapshot(
-                observed_at=datetime.now(timezone.utc),
+                observed_at=datetime.now(UTC),
                 terminal_path=path,
                 terminal_version=version,
                 terminal_connected=connected,
@@ -201,46 +231,43 @@ class OfficialMetaTrader5Adapter:
             ) from error
 
     @staticmethod
-    def _account(raw: object | None) -> AccountIdentity | None:
+    def _account(raw: _AccountInfo | None) -> AccountIdentity | None:
         if raw is None:
             return None
-        try:
-            login = int(getattr(raw, "login"))
-            server = str(getattr(raw, "server")).strip()
-        except (AttributeError, TypeError, ValueError):
-            return None
+        login = int(raw.login)
+        server = str(raw.server).strip()
         if login <= 0 or not server:
             return None
         return AccountIdentity(
             login=login,
             server=server,
-            company=_optional_text(getattr(raw, "company", None)),
-            name=_optional_text(getattr(raw, "name", None)),
-            currency=_optional_text(getattr(raw, "currency", None)),
-            trade_mode=_optional_int(getattr(raw, "trade_mode", None)),
-            leverage=_optional_int(getattr(raw, "leverage", None)),
-            balance=_optional_float(getattr(raw, "balance", None)),
-            credit=_optional_float(getattr(raw, "credit", None)),
-            profit=_optional_float(getattr(raw, "profit", None)),
-            equity=_optional_float(getattr(raw, "equity", None)),
-            margin=_optional_float(getattr(raw, "margin", None)),
-            margin_free=_optional_float(getattr(raw, "margin_free", None)),
-            margin_level=_optional_float(getattr(raw, "margin_level", None)),
-            trade_allowed=_optional_bool(getattr(raw, "trade_allowed", None)),
-            trade_expert=_optional_bool(getattr(raw, "trade_expert", None)),
+            company=_optional_text(raw.company),
+            name=_optional_text(raw.name),
+            currency=_optional_text(raw.currency),
+            trade_mode=_optional_int(raw.trade_mode),
+            leverage=_optional_int(raw.leverage),
+            balance=_optional_float(raw.balance),
+            credit=_optional_float(raw.credit),
+            profit=_optional_float(raw.profit),
+            equity=_optional_float(raw.equity),
+            margin=_optional_float(raw.margin),
+            margin_free=_optional_float(raw.margin_free),
+            margin_level=_optional_float(raw.margin_level),
+            trade_allowed=_optional_bool(raw.trade_allowed),
+            trade_expert=_optional_bool(raw.trade_expert),
         )
 
     @staticmethod
-    def _version(raw: tuple[object, ...] | None) -> TerminalVersion | None:
+    def _version(raw: tuple[int, int, str] | None) -> TerminalVersion | None:
         # MetaQuotes documents version() as (terminal version, build, release date).
-        if not isinstance(raw, tuple) or len(raw) < 2:
+        if raw is None or len(raw) < 2:
             return None
         try:
             return TerminalVersion(
-                major=int(raw[0]),
+                major=raw[0],
                 minor=0,
-                build=int(raw[1]),
-                release_date=str(raw[2]) if len(raw) > 2 else None,
+                build=raw[1],
+                release_date=raw[2] if len(raw) > 2 else None,
             )
         except (TypeError, ValueError):
             return None
@@ -252,10 +279,10 @@ class OfficialMetaTrader5Adapter:
         if not symbol:
             return DataFreshness.UNKNOWN, None
         tick = api.symbol_info_tick(symbol)
-        raw_time = getattr(tick, "time", None) if tick is not None else None
+        raw_time = tick.time if tick is not None else None
         if not isinstance(raw_time, (int, float)) or raw_time <= 0:
             return DataFreshness.UNKNOWN, None
-        tick_time = datetime.fromtimestamp(float(raw_time), timezone.utc)
+        tick_time = datetime.fromtimestamp(float(raw_time), UTC)
         age = (datetime.now(timezone.utc) - tick_time).total_seconds()
         if age < -5:
             return DataFreshness.UNKNOWN, tick_time
@@ -271,7 +298,7 @@ class OfficialMetaTrader5Adapter:
             finally:
                 self._initialized = False
 
-    def __enter__(self) -> "OfficialMetaTrader5Adapter":
+    def __enter__(self) -> OfficialMetaTrader5Adapter:
         return self
 
     def __exit__(self, exc_type: object, exc: object, traceback: object) -> None:
