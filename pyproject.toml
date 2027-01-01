@@ -13,7 +13,7 @@ mt5 = [
 ]
 
 [build-system]
-requires = ["uv_build==0.13.13"]
+requires = ["uv_build==0.14.0"]
 build-backend = "uv_build"
 
 [dependency-groups]
@@ -42,7 +42,7 @@ architecture = [
 ]
 
 [tool.uv]
-required-version = "==0.13.13"
+required-version = "==0.14.0"
 default-groups = ["test", "quality"]
 
 [tool.pytest.ini_options]
