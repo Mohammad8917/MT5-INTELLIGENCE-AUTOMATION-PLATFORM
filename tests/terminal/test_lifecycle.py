@@ -23,9 +23,9 @@ from mt5_platform.terminal.contracts import (
     WindowState,
 )
 from mt5_platform.terminal.launcher import TerminalLaunchError, TerminalLauncher
+from mt5_platform.terminal.monitor import ConnectionMonitor
 from mt5_platform.terminal.recovery import ConnectionRecovery, RecoveryFailed
 from mt5_platform.terminal.runtime import TerminalRuntime
-from mt5_platform.terminal.monitor import ConnectionMonitor
 from mt5_platform.terminal.single_instance import LaunchLock
 from mt5_platform.terminal.state_machine import ConnectionStateMachine
 from mt5_platform.terminal.supervisor import ConnectionSupervisor
