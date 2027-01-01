@@ -129,10 +129,10 @@ def activate_and_maximize(
         raise WindowControlError("mt5.window.process_exited")
 
     # SW_RESTORE unminimizes; SW_MAXIMIZE requests maximized placement.
-    if not api.ShowWindowAsync(hwnd, 9):
-        raise WindowControlError("mt5.window.restore_failed")
-    if not api.ShowWindowAsync(hwnd, 3):
-        raise WindowControlError("mt5.window.maximize_failed")
+    # ShowWindowAsync returns the previous visibility state, not success.
+    # Verify the resulting state below instead of interpreting False as failure.
+    api.ShowWindowAsync(hwnd, 9)
+    api.ShowWindowAsync(hwnd, 3)
     api.SetForegroundWindow(hwnd)
 
     deadline = monotonic() + timeout_seconds
