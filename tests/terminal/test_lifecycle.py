@@ -263,7 +263,7 @@ class LifecycleTests(unittest.TestCase):
     def test_connection_snapshot_enforces_utc_and_identity_invariants(self) -> None:
         valid = dict(
             observed_at=datetime.now(UTC),
-            terminal_path=Path("/MT5/terminal64.exe"),
+            terminal_path=Path.cwd() / "MT5" / "terminal64.exe",
             terminal_version=TerminalVersion(500, 0, 4600),
             terminal_connected=True,
             account=AccountIdentity(123, "Broker-Demo", company="Broker Ltd"),
@@ -274,7 +274,7 @@ class LifecycleTests(unittest.TestCase):
             data_freshness=DataFreshness.FRESH,
             tick_time_utc=datetime.now(UTC),
             last_error=None,
-            observed_terminal_path=Path("/MT5"),
+            observed_terminal_path=Path.cwd() / "MT5",
             terminal_path_matches=True,
             terminal_build_matches=True,
             terminal_broker_matches=True,
@@ -385,9 +385,9 @@ class LifecycleTests(unittest.TestCase):
         now = datetime.now(UTC)
         base = dict(
             observed_at=now,
-            terminal_path=Path("/MT5/terminal64.exe"),
+            terminal_path=Path.cwd() / "MT5" / "terminal64.exe",
             terminal_version=TerminalVersion(500, 0, 4600),
-            observed_terminal_path=Path("/MT5"),
+            observed_terminal_path=Path.cwd() / "MT5",
             expected_login=123,
             expected_server="Demo",
             expected_broker="Broker Ltd",
@@ -420,9 +420,9 @@ class LifecycleTests(unittest.TestCase):
         now = datetime.now(UTC)
         common = dict(
             observed_at=now,
-            terminal_path=Path("/MT5/terminal64.exe"),
+            terminal_path=Path.cwd() / "MT5" / "terminal64.exe",
             terminal_version=TerminalVersion(500, 0, 4600),
-            observed_terminal_path=Path("/MT5"),
+            observed_terminal_path=Path.cwd() / "MT5",
             expected_login=123,
             expected_server="Demo",
             expected_broker="Broker Ltd",
@@ -500,7 +500,7 @@ class LifecycleTests(unittest.TestCase):
             ),
         ):
             observed = activate_and_maximize(
-                Path("/MT5/terminal64.exe"),
+                Path.cwd() / "MT5" / "terminal64.exe",
                 monotonic=iter((0.0, 0.1)).__next__,
                 sleep=lambda _delay: None,
             )
@@ -523,7 +523,7 @@ class LifecycleTests(unittest.TestCase):
             ),
             self.assertRaises(WindowControlError) as caught,
         ):
-            activate_and_maximize(Path("/MT5/terminal64.exe"))
+            activate_and_maximize(Path.cwd() / "MT5" / "terminal64.exe")
         self.assertEqual(caught.exception.key, "mt5.window.not_responding")
 
 
