@@ -648,10 +648,18 @@ class LifecycleTests(unittest.TestCase):
             )
             supervisor.connect()
             api.login = 999999
-            monitor = ConnectionMonitor(supervisor, auto_recover=False)
+            changes = []
+            monitor = ConnectionMonitor(
+                supervisor,
+                auto_recover=False,
+                on_identity_change=changes.append,
+            )
             snapshot = monitor.poll_once()
             self.assertEqual(snapshot.account.login, 999999)
             self.assertEqual(machine.state, ConnectionState.DEGRADED)
+            self.assertEqual(len(changes), 1)
+            self.assertEqual(changes[0].previous_login, 123456)
+            self.assertEqual(changes[0].current_login, 999999)
             self.assertEqual(len(api.initialize_calls), 1)
             supervisor.close()
 
