@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from typing import ClassVar
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -22,7 +23,7 @@ class StateTransition:
 
 
 class ConnectionStateMachine:
-    _ALLOWED: dict[ConnectionState, frozenset[ConnectionState]] = {
+    _ALLOWED: ClassVar[dict[ConnectionState, frozenset[ConnectionState]] = {
         ConnectionState.DISCONNECTED: frozenset(
             {
                 ConnectionState.RECOVERING,

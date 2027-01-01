@@ -15,7 +15,6 @@ from .connection import OfficialMetaTrader5Adapter
 from .contracts import (
     ConnectionSnapshot,
     ConnectionState,
-    DataFreshness,
     WindowState,
 )
 from .discovery import (
@@ -24,10 +23,10 @@ from .discovery import (
     select_installation,
 )
 from .launcher import LaunchResult, TerminalLauncher
-from .recovery import ConnectionRecovery
 from .lifecycle import TerminalLifecycleState, TerminalLifecycleStateMachine
 from .models import TerminalInstance
 from .monitor import AccountIdentityChange, ConnectionMonitor
+from .recovery import ConnectionRecovery
 from .state_machine import ConnectionStateMachine
 from .supervisor import ConnectionSupervisor
 from .window_state import (

@@ -205,7 +205,8 @@ auto_recover = true
                 auto_recover=False,
             )
             adapter = Mock()
-            stamper = lambda _pid: 123
+            def stamper(_pid: int) -> int:
+                return 123
             runtime = TerminalRuntime.from_config(
                 config,
                 root / "locks",

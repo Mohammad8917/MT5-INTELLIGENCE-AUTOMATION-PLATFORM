@@ -6,6 +6,7 @@ import threading
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import ClassVar
 
 
 class TerminalLifecycleState(StrEnum):
@@ -36,7 +37,7 @@ class LifecycleTransition:
 
 
 class TerminalLifecycleStateMachine:
-    _ALLOWED: dict[TerminalLifecycleState, frozenset[TerminalLifecycleState]] = {
+    _ALLOWED: ClassVar[dict[TerminalLifecycleState, frozenset[TerminalLifecycleState]] = {
         TerminalLifecycleState.DISCOVERED: frozenset(
             {TerminalLifecycleState.SELECTED, TerminalLifecycleState.FAILED,
              TerminalLifecycleState.STOPPED}

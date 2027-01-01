@@ -35,7 +35,12 @@ class TerminalLifecycleStateMachineTests(unittest.TestCase):
         self.assertEqual(len(machine.history), len(sequence))
         self.assertEqual(machine.history[0].previous, TerminalLifecycleState.DISCOVERED)
         self.assertEqual(machine.history[-1].current, TerminalLifecycleState.STOPPED)
-        self.assertTrue(all(item.observed_at.utcoffset().total_seconds() == 0 for item in machine.history))
+        self.assertTrue(
+            all(
+                item.observed_at.utcoffset().total_seconds() == 0
+                for item in machine.history
+            )
+        )
 
     def test_repeated_state_is_a_noop_and_blank_reason_is_rejected(self):
         machine = TerminalLifecycleStateMachine()

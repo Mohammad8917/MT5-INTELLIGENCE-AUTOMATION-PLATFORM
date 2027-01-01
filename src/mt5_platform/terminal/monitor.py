@@ -13,6 +13,7 @@ from .recovery import RecoveryFailed
 from .supervisor import ConnectionSupervisor, TransientConnectionError
 from .window_state import TerminalObservation
 
+
 class TerminalProcessExitedError(RuntimeError):
     """The selected MT5 process is no longer the process that was launched."""
 
