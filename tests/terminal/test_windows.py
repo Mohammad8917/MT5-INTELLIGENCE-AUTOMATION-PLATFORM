@@ -5,10 +5,7 @@ Commit: 59d441aaa0df8fa883f240ef303c59a11f11f935
 License: Apache-2.0; see LICENSE and NOTICE.
 """
 
-import ctypes
-import tempfile
 import unittest
-from pathlib import Path
 from unittest.mock import Mock, patch
 
 from mt5_platform.terminal import windows
