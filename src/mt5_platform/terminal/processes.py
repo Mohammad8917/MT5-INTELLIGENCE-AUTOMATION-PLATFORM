@@ -20,7 +20,12 @@ WM_CLOSE = 0x0010
 
 
 def normalize(path: str | os.PathLike[str]) -> str:
-    return os.path.normcase(os.path.abspath(str(path)))
+    candidate = Path(path).expanduser()
+    try:
+        canonical = candidate.resolve(strict=False)
+    except (OSError, RuntimeError):
+        canonical = Path(os.path.abspath(str(candidate)))
+    return os.path.normcase(os.path.normpath(str(canonical)))
 
 
 def process_stamp(pid: int) -> int | None:
