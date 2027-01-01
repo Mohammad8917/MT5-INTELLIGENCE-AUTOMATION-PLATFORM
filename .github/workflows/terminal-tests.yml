@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/mt5-terminal-discovery-port-20270101
+      - feature/mt5-terminal-lifecycle-connection-20270101
   pull_request:
     branches:
       - main
