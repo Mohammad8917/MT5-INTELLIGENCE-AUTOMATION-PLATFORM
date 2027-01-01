@@ -635,5 +635,42 @@ class LifecycleTests(unittest.TestCase):
             supervisor.close()
 
 
+    def test_monitor_recovers_broker_disconnect_with_bounded_supervisor_policy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = self._executable(directory)
+
+            class DisconnectsForOneObservation(_FakeMT5):
+                def __init__(self):
+                    super().__init__()
+                    self.reads = 0
+
+                def terminal_info(self):
+                    self.reads += 1
+                    return SimpleNamespace(connected=self.reads != 2)
+
+            api = DisconnectsForOneObservation()
+            machine = ConnectionStateMachine()
+            supervisor = ConnectionSupervisor(
+                OfficialMetaTrader5Adapter(api),
+                machine,
+                ConnectionRecovery(
+                    max_attempts=2,
+                    base_delay_seconds=0,
+                    max_delay_seconds=0,
+                    sleep=lambda _delay: None,
+                ),
+                executable,
+                expected_login=123456,
+                expected_server="Broker-Demo",
+            )
+            supervisor.connect()
+            monitor = ConnectionMonitor(supervisor, auto_recover=True)
+            recovered = monitor.poll_once()
+            self.assertTrue(recovered.account_verified)
+            self.assertEqual(api.reads, 3)
+            self.assertEqual(machine.state, ConnectionState.ACCOUNT_VERIFIED)
+            supervisor.close()
+
+
 if __name__ == "__main__":
     unittest.main()
