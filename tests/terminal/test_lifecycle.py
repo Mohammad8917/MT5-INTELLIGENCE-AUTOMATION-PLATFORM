@@ -873,6 +873,14 @@ with LaunchLock(Path(sys.argv[1])):
             self.assertEqual(changes[0].current_login, 999999)
             self.assertEqual(changes[0].observed_at, snapshot.observed_at)
             self.assertEqual(len(api.initialize_calls), 1)
+            api.login = 888888
+            monitor_without_callback = ConnectionMonitor(supervisor, auto_recover=False)
+            with self.assertLogs("mt5_platform.terminal.monitor", level="WARNING") as captured:
+                monitor_without_callback.poll_once()
+            log_text = "\\n".join(captured.output)
+            self.assertNotIn("888888", log_text)
+            self.assertNotIn("999999", log_text)
+            self.assertNotIn("Broker-Demo", log_text)
             supervisor.close()
 
     def test_monitor_preflight_recovers_exited_process_before_api_poll(self) -> None:
