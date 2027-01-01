@@ -1,16 +1,29 @@
-"""Periodic MT5 account/environment monitor with bounded recovery."""
+"""Periodic MT5 identity and connection monitor with bounded recovery."""
 
 from __future__ import annotations
 
 import logging
 import threading
 from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from .contracts import ConnectionSnapshot, ConnectionState
 from .recovery import RecoveryFailed
-from .supervisor import ConnectionSupervisor
+from .supervisor import ConnectionSupervisor, TransientConnectionError
 
 logger = logging.getLogger("mt5_platform.terminal.monitor")
+
+
+@dataclass(frozen=True, slots=True)
+class AccountIdentityChange:
+    previous_login: int
+    previous_server: str
+    previous_broker: str | None
+    current_login: int
+    current_server: str
+    current_broker: str | None
+    observed_at: datetime
 
 
 class ConnectionMonitor:
@@ -22,6 +35,7 @@ class ConnectionMonitor:
         auto_recover: bool = True,
         on_snapshot: Callable[[ConnectionSnapshot], None] | None = None,
         on_state_change: Callable[[ConnectionState], None] | None = None,
+        on_identity_change: Callable[[AccountIdentityChange], None] | None = None,
         on_error: Callable[[Exception], None] | None = None,
         recovery_callback: Callable[[], ConnectionSnapshot] | None = None,
     ) -> None:
@@ -32,26 +46,78 @@ class ConnectionMonitor:
         self.auto_recover = auto_recover
         self.on_snapshot = on_snapshot
         self.on_state_change = on_state_change
+        self.on_identity_change = on_identity_change
         self.on_error = on_error
         self.recovery_callback = recovery_callback or supervisor.recover
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
         self._last_state = supervisor.state_machine.state
+        initial = supervisor.last_snapshot
+        self._last_identity = self._identity_key(initial) if initial else None
+
+    @staticmethod
+    def _identity_key(
+        snapshot: ConnectionSnapshot,
+    ) -> tuple[int, str, str | None] | None:
+        account = snapshot.account
+        if account is None:
+            return None
+        return account.login, account.server, account.company
+
+    def _observe_identity(self, snapshot: ConnectionSnapshot) -> None:
+        current = self._identity_key(snapshot)
+        previous = self._last_identity
+        self._last_identity = current
+        if previous is None or current is None or previous == current:
+            return
+        if self.on_identity_change is None:
+            logger.warning(
+                "mt5.account.identity_changed previous_login=%s current_login=%s",
+                previous[0],
+                current[0],
+            )
+            return
+        event = AccountIdentityChange(
+            previous_login=previous[0],
+            previous_server=previous[1],
+            previous_broker=previous[2],
+            current_login=current[0],
+            current_server=current[1],
+            current_broker=current[2],
+            observed_at=datetime.now(UTC),
+        )
+        try:
+            self.on_identity_change(event)
+        except Exception as error:
+            self._report_error(error)
 
     def poll_once(self) -> ConnectionSnapshot:
-        snapshot = self.supervisor.refresh()
+        try:
+            snapshot = self.supervisor.refresh()
+        except TransientConnectionError as error:
+            self._report_error(error)
+            self._notify_state_change()
+            if not self.auto_recover:
+                raise
+            snapshot = self.recovery_callback()
+            self._emit_snapshot(snapshot)
+            return snapshot
+
+        self._emit_snapshot(snapshot)
+        if (
+            self.auto_recover
+            and self.supervisor.state_machine.state
+            in {ConnectionState.DISCONNECTED, ConnectionState.TERMINAL_READY}
+        ):
+            snapshot = self.recovery_callback()
+            self._emit_snapshot(snapshot)
+        return snapshot
+
+    def _emit_snapshot(self, snapshot: ConnectionSnapshot) -> None:
+        self._observe_identity(snapshot)
         if self.on_snapshot is not None:
             self.on_snapshot(snapshot)
         self._notify_state_change()
-        if (
-            self.auto_recover
-            and self.supervisor.state_machine.state == ConnectionState.DISCONNECTED
-        ):
-            snapshot = self.recovery_callback()
-            if self.on_snapshot is not None:
-                self.on_snapshot(snapshot)
-            self._notify_state_change()
-        return snapshot
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
@@ -71,6 +137,8 @@ class ConnectionMonitor:
         thread = self._thread
         if thread is None:
             return
+        if thread is threading.current_thread():
+            raise RuntimeError("mt5.monitor.cannot_join_current_thread")
         thread.join(timeout_seconds)
         if thread.is_alive():
             raise TimeoutError("mt5.monitor.stop_timeout")
@@ -94,7 +162,10 @@ class ConnectionMonitor:
             return
         self._last_state = state
         if self.on_state_change is not None:
-            self.on_state_change(state)
+            try:
+                self.on_state_change(state)
+            except Exception as error:
+                self._report_error(error)
 
     def _report_error(self, error: Exception) -> None:
         logger.error("mt5.connection.monitor_error: %s", error)
