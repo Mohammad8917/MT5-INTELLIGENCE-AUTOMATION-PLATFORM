@@ -65,8 +65,8 @@ def _main_windows(path: Path) -> list[tuple[int, int]]:
 def inspect_window(hwnd: int, pid: int, *, timeout_ms: int = 1500) -> WindowObservation:
     api = _user32()
     if not api.IsWindow(hwnd):
-        alive = pid in processes.running_executables()
-        state = WindowState.UNKNOWN if alive else WindowState.PROCESS_EXITED
+        alive = _process_alive(pid)
+        state = WindowState.PROCESS_EXITED if alive is False else WindowState.UNKNOWN
         return WindowObservation(hwnd, pid, state, False, False)
     result = ctypes.c_size_t()
     # A bounded WM_NULL round-trip avoids classifying a slow but healthy window
@@ -145,13 +145,38 @@ class TerminalObservation:
     executable: Path
     process_pids: tuple[int, ...]
     windows: tuple[WindowObservation, ...]
+    process_running: bool | None
 
     @property
     def crashed_or_exited(self) -> bool:
-        return not self.process_pids
+        return self.process_running is False
 
 
-def inspect_terminal_status(path: Path) -> TerminalObservation:
+def _process_alive(pid: int) -> bool | None:
+    """Return None when Windows denies inspection; never call that a crash."""
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel32.WaitForSingleObject.restype = wintypes.DWORD
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    handle = kernel32.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+    if not handle:
+        return None
+    try:
+        result = kernel32.WaitForSingleObject(handle, 0)
+        if result == 0x00000102:  # WAIT_TIMEOUT: process is still running
+            return True
+        if result == 0x00000000:  # WAIT_OBJECT_0: process has exited
+            return False
+        return None
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def inspect_terminal_status(
+    path: Path, *, known_pids: tuple[int, ...] = ()
+) -> TerminalObservation:
     executable = Path(path).expanduser().resolve()
     if os.name != "nt":
         raise WindowControlError("mt5.window.unsupported")
@@ -160,5 +185,26 @@ def inspect_terminal_status(path: Path) -> TerminalObservation:
         pid for pid, image in processes.running_executables().items()
         if processes.normalize(image) == target
     ))
-    windows = tuple(inspect_window(hwnd, pid) for hwnd, pid in _main_windows(executable))
-    return TerminalObservation(executable, pids, windows)
+    if pids:
+        process_running: bool | None = True
+    elif known_pids:
+        statuses = tuple(_process_alive(pid) for pid in known_pids)
+        process_running = (
+            False if statuses and all(status is False for status in statuses)
+            else True if any(status is True for status in statuses)
+            else None
+        )
+    else:
+        # Absence from a queryable process list is not proof of a crash.
+        process_running = None
+
+    try:
+        windows = tuple(
+            inspect_window(hwnd, pid) for hwnd, pid in _main_windows(executable)
+        )
+    except WindowControlError as error:
+        if str(error) == "mt5.window.not_found":
+            windows = ()
+        else:
+            raise
+    return TerminalObservation(executable, pids, windows, process_running)
