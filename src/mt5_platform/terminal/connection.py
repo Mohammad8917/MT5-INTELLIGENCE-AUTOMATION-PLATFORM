@@ -211,7 +211,7 @@ class OfficialMetaTrader5Adapter:
                 api, freshness_symbol, max_tick_age_seconds
             )
             return ConnectionSnapshot(
-                observed_at=datetime.now(timezone.utc),
+                observed_at=datetime.now(UTC),
                 terminal_path=path,
                 terminal_version=version,
                 terminal_connected=connected,
@@ -283,7 +283,7 @@ class OfficialMetaTrader5Adapter:
         if not isinstance(raw_time, (int, float)) or raw_time <= 0:
             return DataFreshness.UNKNOWN, None
         tick_time = datetime.fromtimestamp(float(raw_time), UTC)
-        age = (datetime.now(timezone.utc) - tick_time).total_seconds()
+        age = (datetime.now(UTC) - tick_time).total_seconds()
         if age < -5:
             return DataFreshness.UNKNOWN, tick_time
         return (

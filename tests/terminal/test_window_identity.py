@@ -8,7 +8,6 @@ from mt5_platform.terminal import window_identity as identity
 from mt5_platform.terminal import windows as terminal_windows
 
 
-
 class WindowIdentityTests(unittest.TestCase):
     def test_native_process_creation_stamp_is_stable(self):
         first = identity.processes.process_stamp(os.getpid())

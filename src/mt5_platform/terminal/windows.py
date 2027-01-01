@@ -17,7 +17,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from ctypes import wintypes
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Protocol, cast
 
 from . import processes, window_identity
 
@@ -111,8 +111,27 @@ class TerminalWindowError(RuntimeError):
         self.key = key
 
 
-def _user32() -> Any:
-    api = ctypes.WinDLL("user32", use_last_error=True)
+class _Win32Function(Protocol):
+    argtypes: list[object]
+    restype: object
+
+    def __call__(self, *args: object) -> int: ...
+
+
+class _User32Api(Protocol):
+    GetWindowThreadProcessId: _Win32Function
+    IsWindowVisible: _Win32Function
+    IsIconic: _Win32Function
+    IsWindow: _Win32Function
+    GetWindow: _Win32Function
+    ShowWindowAsync: _Win32Function
+    SetForegroundWindow: _Win32Function
+    GetWindowTextLengthW: _Win32Function
+    GetWindowLongW: _Win32Function
+
+
+def _user32() -> _User32Api:
+    api = cast(_User32Api, ctypes.WinDLL("user32", use_last_error=True))
     api.GetWindowThreadProcessId.argtypes = [
         wintypes.HWND,
         ctypes.POINTER(wintypes.DWORD),
@@ -253,10 +272,12 @@ class TerminalWindows:
             key = (hwnd, pid)
             if show:
                 # Do not expose internal helper windows or unrelated hidden dialogs.
-                if key not in self._hidden_windows and (owned or not visible):
-                    # An initially hidden main window can be restored by its caption.
-                    if owned or not self._has_caption(api, hwnd):
-                        continue
+                if (
+                    key not in self._hidden_windows
+                    and (owned or not visible)
+                    and (owned or not self._has_caption(api, hwnd))
+                ):
+                    continue
                 # ShowWindowAsync returns previous visibility, not success.
                 api.ShowWindowAsync(hwnd, SW_RESTORE)
                 if not self._wait_visibility(api, hwnd, visible=True):
@@ -279,7 +300,7 @@ class TerminalWindows:
         return count
 
     @staticmethod
-    def _wait_visibility(api: Any, hwnd: int, *, visible: bool) -> bool:
+    def _wait_visibility(api: _User32Api, hwnd: int, *, visible: bool) -> bool:
         deadline = time.monotonic() + 1.5
         while time.monotonic() < deadline:
             if not api.IsWindow(hwnd):
@@ -292,7 +313,7 @@ class TerminalWindows:
         return False
 
     @staticmethod
-    def _has_caption(api: Any, hwnd: int) -> bool:
+    def _has_caption(api: _User32Api, hwnd: int) -> bool:
         api.GetWindowTextLengthW.argtypes = [wintypes.HWND]
         api.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
         api.GetWindowLongW.restype = wintypes.LONG

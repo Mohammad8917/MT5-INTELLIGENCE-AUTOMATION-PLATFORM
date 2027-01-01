@@ -53,7 +53,7 @@ class ConnectionStateMachine:
     def fail(self, reason: str) -> None:
         if not reason.strip():
             raise ValueError("failure reason is required")
-        self._transition(ConnectionState.FAILED, reason, datetime.now(timezone.utc))
+        self._transition(ConnectionState.FAILED, reason, datetime.now(UTC))
 
     def _transition(
         self, target: ConnectionState, reason: str, observed_at: datetime

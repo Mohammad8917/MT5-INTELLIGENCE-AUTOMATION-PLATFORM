@@ -22,7 +22,7 @@ from mt5_platform.terminal.contracts import (
     TerminalVersion,
     WindowState,
 )
-from mt5_platform.terminal.launcher import TerminalLaunchError, TerminalLauncher
+from mt5_platform.terminal.launcher import TerminalLauncher, TerminalLaunchError
 from mt5_platform.terminal.monitor import ConnectionMonitor
 from mt5_platform.terminal.recovery import ConnectionRecovery, RecoveryFailed
 from mt5_platform.terminal.runtime import TerminalRuntime
@@ -253,14 +253,16 @@ class LifecycleTests(unittest.TestCase):
             executable = self._executable(directory)
             api = _FakeMT5(initialize=False)
             OfficialMetaTrader5Adapter(api).connect(executable)
-            self.assertEqual(caught.exception.key, "mt5.api.initialize_failed")
+        self.assertEqual(caught.exception.key, "mt5.api.initialize_failed")
 
     def test_connection_rejects_invalid_executable_path(self):
-        with tempfile.TemporaryDirectory() as directory:
-            with self.assertRaises(MT5ConnectionError):
-                OfficialMetaTrader5Adapter(_FakeMT5()).connect(
-                    Path(directory) / "wrong.exe"
-                )
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            self.assertRaises(MT5ConnectionError),
+        ):
+            OfficialMetaTrader5Adapter(_FakeMT5()).connect(
+                Path(directory) / "wrong.exe"
+            )
 
     def test_connection_rejects_second_initialize_until_shutdown(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -283,7 +285,7 @@ class LifecycleTests(unittest.TestCase):
 
     def test_state_machine_tracks_disconnected_terminal_and_verified_account(self):
         machine = ConnectionStateMachine()
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         base = dict(
             observed_at=now,
             terminal_path=Path("C:/MT5/terminal64.exe"),
@@ -309,7 +311,7 @@ class LifecycleTests(unittest.TestCase):
 
     def test_state_machine_distinguishes_ready_and_identity_mismatch(self):
         machine = ConnectionStateMachine()
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         common = dict(
             observed_at=now,
             terminal_path=Path("C:/MT5/terminal64.exe"),
@@ -498,7 +500,7 @@ class LifecycleTests(unittest.TestCase):
             executable = self._executable(directory)
             account = AccountIdentity(123456, "Broker-Demo")
             snapshot = ConnectionSnapshot(
-                observed_at=datetime.now(timezone.utc),
+                observed_at=datetime.now(UTC),
                 terminal_path=executable,
                 terminal_version=TerminalVersion(500, 0, 4600),
                 terminal_connected=True,
@@ -538,7 +540,7 @@ class LifecycleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             snapshot = ConnectionSnapshot(
-                observed_at=datetime.now(timezone.utc),
+                observed_at=datetime.now(UTC),
                 terminal_path=executable,
                 terminal_version=None,
                 terminal_connected=True,
@@ -679,7 +681,7 @@ class LifecycleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             executable = self._executable(directory)
             snapshot = ConnectionSnapshot(
-                observed_at=datetime.now(timezone.utc),
+                observed_at=datetime.now(UTC),
                 terminal_path=executable,
                 terminal_version=None,
                 terminal_connected=True,

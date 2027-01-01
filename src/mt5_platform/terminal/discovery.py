@@ -130,12 +130,10 @@ def read_uninstall_entries() -> list[dict[str, Any]]:
                                 "DisplayIcon",
                                 "Publisher",
                             ):
-                                try:
+                                with suppress(OSError):
                                     values[name] = str(
                                         winreg.QueryValueEx(key, name)[0]
                                     )
-                                except OSError:
-                                    pass
                             entries.append(values)
                     except OSError:
                         continue
