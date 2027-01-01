@@ -96,9 +96,7 @@ class ExecutableVersionReaderTests(unittest.TestCase):
     def test_reports_unsupported_platform(self) -> None:
         with (
             patch.object(version_info.os, "name", "posix"),
-            self.assertRaisesRegex(
-                version_info.ExecutableVersionError, "unsupported_platform"
-            ),
+            self.assertRaisesRegex(version_info.ExecutableVersionError, "unsupported_platform"),
         ):
             version_info.read_executable_version(Path("terminal64.exe"))
 
@@ -123,9 +121,7 @@ class ExecutableVersionReaderTests(unittest.TestCase):
             with (
                 patch.object(version_info.os, "name", "nt"),
                 patch.object(version_info.ctypes, "WinDLL", return_value=api),
-                self.assertRaisesRegex(
-                    version_info.ExecutableVersionError, "resource_unavailable"
-                ),
+                self.assertRaisesRegex(version_info.ExecutableVersionError, "resource_unavailable"),
             ):
                 version_info.read_executable_version(executable)
 
@@ -136,9 +132,7 @@ class ExecutableVersionReaderTests(unittest.TestCase):
             with (
                 patch.object(version_info.os, "name", "nt"),
                 patch.object(version_info.ctypes, "WinDLL", return_value=api),
-                self.assertRaisesRegex(
-                    version_info.ExecutableVersionError, "read_failed"
-                ),
+                self.assertRaisesRegex(version_info.ExecutableVersionError, "read_failed"),
             ):
                 version_info.read_executable_version(executable)
 
@@ -149,9 +143,7 @@ class ExecutableVersionReaderTests(unittest.TestCase):
             with (
                 patch.object(version_info.os, "name", "nt"),
                 patch.object(version_info.ctypes, "WinDLL", return_value=api),
-                self.assertRaisesRegex(
-                    version_info.ExecutableVersionError, "fixed_info_unavailable"
-                ),
+                self.assertRaisesRegex(version_info.ExecutableVersionError, "fixed_info_unavailable"),
             ):
                 version_info.read_executable_version(executable)
 
@@ -165,9 +157,7 @@ class ExecutableVersionReaderTests(unittest.TestCase):
                 with (
                     patch.object(version_info.os, "name", "nt"),
                     patch.object(version_info.ctypes, "WinDLL", return_value=api),
-                    self.assertRaisesRegex(
-                        version_info.ExecutableVersionError, "fixed_info_invalid"
-                    ),
+                    self.assertRaisesRegex(version_info.ExecutableVersionError, "fixed_info_invalid"),
                 ):
                     version_info.read_executable_version(executable)
 
@@ -178,9 +168,7 @@ class ExecutableVersionReaderTests(unittest.TestCase):
             with (
                 patch.object(version_info.os, "name", "nt"),
                 patch.object(version_info.ctypes, "WinDLL", return_value=api),
-                self.assertRaisesRegex(
-                    version_info.ExecutableVersionError, "signature_invalid"
-                ),
+                self.assertRaisesRegex(version_info.ExecutableVersionError, "signature_invalid"),
             ):
                 version_info.read_executable_version(executable)
 
